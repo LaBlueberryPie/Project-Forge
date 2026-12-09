@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import {
+  Box,
   Heading,
+  Inline,
   Link,
   Lozenge,
   SectionMessage,
@@ -9,7 +11,14 @@ import {
   Stack,
   Text,
   useProductContext,
+  xcss,
 } from '@forge/react';
+
+const rowCard = xcss({
+  backgroundColor: 'color.background.neutral',
+  padding: 'space.150',
+  borderRadius: 'border.radius',
+});
 
 const RollupPage = () => {
   const context = useProductContext();
@@ -60,7 +69,7 @@ const RollupPage = () => {
     <Stack space="space.200">
       <Heading size="medium">Release Receipt</Heading>
       <Text>
-        {`Verdicts for release tickets in ${rollup.projectKey}, grouped by fix version. A version is settled only when every listed release is verified and its receipt is intact.`}
+        {`Verdicts for release tickets in ${rollup.projectKey}, grouped by fix version. A version is all sealed only when every listed release is verified and its receipt is intact.`}
       </Text>
       {!rollup.complete ? (
         <SectionMessage appearance="warning" title="Incomplete rollup">
@@ -68,26 +77,33 @@ const RollupPage = () => {
         </SectionMessage>
       ) : null}
       {rollup.groups.length === 0 ? (
-        <Text>No release tickets labelled rr-release are in this project.</Text>
+        <SectionMessage appearance="information" title="No release tickets">
+          <Text>No issues labelled rr-release are in this project. Run the seed, then open this page again.</Text>
+        </SectionMessage>
       ) : null}
       {rollup.groups.map((group) => (
         <Stack space="space.100" key={group.version}>
           <Heading size="small">
-            {`${group.version}${rollup.complete && group.settled ? ' · all sealed' : ''}`}
+            {group.version}
+            {rollup.complete && group.settled ? ' · all sealed' : ''}
           </Heading>
           {group.rows.map((row) => (
-            <Stack space="space.050" key={`${group.version}-${row.key}`}>
-              <Text>
-                {row.key ? (
-                  <Link href={siteUrl ? `${siteUrl}/browse/${row.key}` : row.urlPath} openNewTab>
-                    {row.key}
-                  </Link>
-                ) : 'Release'}
-                {row.summary ? ` ${row.summary}` : ''}
-              </Text>
-              <Lozenge appearance={row.lozenge}>{row.lozengeText}</Lozenge>
-              <Text>{row.headline}</Text>
-            </Stack>
+            <Box xcss={rowCard} key={`${group.version}-${row.key}`}>
+              <Stack space="space.050">
+                <Inline space="space.100" alignBlock="center">
+                  <Text>
+                    {row.key ? (
+                      <Link href={siteUrl ? `${siteUrl}/browse/${row.key}` : row.urlPath} openNewTab>
+                        {row.key}
+                      </Link>
+                    ) : 'Release'}
+                    {row.summary ? ` ${row.summary}` : ''}
+                  </Text>
+                  <Lozenge appearance={row.lozenge} maxWidth={180}>{row.lozengeText}</Lozenge>
+                </Inline>
+                <Text>{row.headline}</Text>
+              </Stack>
+            </Box>
           ))}
         </Stack>
       ))}

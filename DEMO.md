@@ -1,62 +1,53 @@
 # Demo script
 
-Under five minutes. Record the Jira issue view, not a slide. The seed prints the browse URLs. The checkout ticket is also `labels = rr-id-checkout-release`. The billing ticket is `labels = rr-id-billing-release`.
+Four minutes and thirty seconds. Record the Jira issue, not slides. Use the browse URLs the seed prints. Checkout is `labels = rr-id-checkout-release`. The matching report is `labels = rr-id-report-a91f`. Billing is `labels = rr-id-billing-release`.
 
-Before you hit record, confirm two lines in the seed log:
+Before record: the seed log says the hidden report is hidden, and the Release Receipt gate is on Done. If the gate is missing, add **Release Receipt gate** to that transition and publish. It allows issues that are not release tickets.
 
-- the hidden report “is hidden”
-- the Release Receipt gate is on the Done transition
+## 0:00–0:20 Open
 
-If the gate was not attached, add it before recording. Jira settings, Work items, Workflows, edit the workflow the seed named, open the transition into Done, Validators, Add validator, **Release Receipt gate**, publish. It lets issues that are not release tickets through, so other work in the project can still be closed.
+Shot: the checkout release, panel in frame, RR Build ID `a91f` visible on the issue.
 
-Say this, roughly:
+Narration: “Jira can say a release was approved. It cannot show that the tests ran on the build you are about to ship. Release Receipt checks that.”
 
-## 0:00 Wrong build
+## 0:20–1:05 Wrong build
 
-Open the checkout release. The panel says **Not verified: tests ran on a different build**.
+Shot: the panel headline **Not verified: tests ran on a different build**. Click the report key. Show RR Build ID `7b42` and RR Test Result Passed. Come back.
 
-“The release is build a91f. The linked test report is green, but it ran on 7b42. Approval is not the same thing as proof.”
+Narration: “This release is build a91f. The linked report passed, but it passed on 7b42. The panel names both fields. That is not a pass.”
 
-Click the report key in the evidence. On the report, show **RR Build ID** `7b42` and **RR Test Result** Passed. Go back to the release and point at **RR Build ID** `a91f`. The panel’s sentence is the same comparison.
+## 1:05–1:50 Right build
 
-## 0:50 Right build
+Shot: unlink the 7b42 report. Create a Release evidence link to the a91f report. Click **Check again**. The headline is **Verified**, and the evidence card shows a91f on both sides.
 
-Unlink that report. Link type **Release evidence**, the report the seed named for build a91f, result Passed.
+Narration: “I’ll point the release at the report that actually covers a91f. Every linked report has to match. If I had left 7b42 linked, this would say the reports disagree.”
 
-If you leave the 7b42 report linked, the panel says **Not verified: linked reports disagree** and stays off green. A receipt will not call this verified while a linked report covers a different build.
+## 1:50–2:20 Seal
 
-Click **Check again**. The panel says **Verified**. The evidence sentence shows both sides as a91f, and Passed.
+Shot: click **Seal receipt**. Hold on the sealed receipt and the history line: name, time, report key, Passed, updated time.
 
-## 1:35 Seal it
+Narration: “Verified is the check. Seal receipt writes the proof: build, report, result, and the report’s last updated time, stored in Forge, not on the issue.”
 
-Click **Seal receipt**.
+## 2:20–3:05 Break the receipt
 
-“This is not a status field. Forge storage now holds the build, the report key, the result, the report’s last updated time, and who sealed it.”
+Shot: open the a91f report. Change RR Test Result from Passed to Failed. Save. Return. Click **Check again**. Headline **Receipt broken: evidence changed since verification**. The list shows the result and the new updated time.
 
-Read the sealed receipt and the history line.
+Narration: “I changed the result after the seal. The panel says the receipt is broken, and it lists what moved. The old seal is still there. Editing the ticket cannot rewrite it.”
 
-## 2:15 Break it
+## 3:05–3:40 Gate
 
-Open the a91f report. Change **RR Test Result** from Passed to Failed. Save.
+Shot: transition the release to Done. Hold on Jira’s error. The issue does not move.
 
-Back on the release, **Check again**. The panel says **Receipt broken: evidence changed since verification**. It lists the result change and the new updated time. It is not green. The old seal is still there. Editing the issue did not rewrite it.
+Narration: “Done is blocked. The message is the same reason: Release Receipt blocked this transition, receipt broken. No intact receipt, no release.”
 
-## 3:05 Block the release
+## 3:40–4:15 Can’t verify
 
-Start progress if Done is not on the current status, then choose **Done**.
+Shot: billing release. Headline **Can't verify**. Click the report key. Jira does not open it.
 
-Jira refuses the transition. The message starts with “Release Receipt blocked this transition” and includes **Receipt broken**. The issue stays where it was.
+Narration: “This report would be a pass on a91f if I could read it. I can’t, so this stays Can’t verify. Hidden evidence is never a pass.”
 
-## 3:40 Can’t verify
+## 4:15–4:30 Close
 
-Open the billing release. The panel says **Can't verify**. The evidence names a report Jira will not return.
+Shot: back on the checkout panel, the broken receipt still on screen.
 
-“That report would be a pass on a91f if I could read it. I can’t, so this is not verified. Missing or hidden evidence never becomes a pass.”
-
-Click the report key. Jira does not show it.
-
-## 4:15 Stop
-
-If there are twenty seconds left, open the project page **Release Receipt**. checkout-1.4.0 is not “all sealed”. The page only says that when every release in the version is verified and the receipt is intact.
-
-Stop before five minutes.
+Narration: “The build, the report, and the person who sealed it. If any of that changes, the release stops.”
