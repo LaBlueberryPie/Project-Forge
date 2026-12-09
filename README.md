@@ -59,9 +59,9 @@ A release is verified only when every one of those reports was readable, names t
 
 ## Permissions
 
-The panel, the project page, and the workflow validator call Jira with `api.asUser().requestJira`, so Jira applies the viewer’s permissions. Scopes:
+The panel and the project page call Jira with `api.asUser().requestJira`, so Jira applies the viewer’s permissions. A workflow validator runs in the background with no user session, so `api.asUser()` is not available there. The gate calls `api.asUser(accountId)` with the account that performed the transition (Forge offline impersonation), so Jira still applies that person’s permissions and never the app’s. Scopes:
 
-- `read:jira-work` — issues, links, and fields
+- `read:jira-work` (with `allowImpersonation: true`, for the gate only): issues, links, and fields
 - `read:jira-user` — the sealer’s display name
 - `storage:app` — the receipt and its history
 
@@ -152,4 +152,7 @@ With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e deve
 - Any edit to a sealed report breaks the receipt, including a comment, because `updated` is part of the fingerprint.
 - Reinstalling the app creates a new Forge storage partition. Old seals are gone. Run the demo seal again.
 - The rollup stops at 25 release tickets and says the list is incomplete.
-- This repository was not deployed. There are no Atlassian credentials here, so `forge lint` could not be started: CLI 12 asks for `FORGE_EMAIL` and `FORGE_API_TOKEN` before it lints. The same `@forge/lint` engine was run directly and reported no errors and no warnings. `npm test` (43 tests) and ESLint passed. Run `npx forge lint -e development` on the deploy machine after the Forge token is set.
+- Live run on a clean site (10 December 2026): deployed to production, installed, seeded, and the seed self-check passed for all six releases. The gate was attached to Done by REST and blocked RCPT-7 (different build), RCPT-7 again once verified but unsealed, and RCPT-8 (Can't verify).
+- On that site the account had no **Set Issue Security** permission, so the seed used the locked second project (`RCPH`) for the hidden report. The seed checks that permission first and does not change permission schemes it did not create.
+- Jira’s v3 API returns the `RR Evidence Keys` paragraph field as an ADF document, so the app reads its text nodes. Writes from the seed are ADF too.
+- `GET /rest/api/3/field` leaves out custom fields that are not on a screen yet. The seed looks fields up with `/rest/api/3/field/search` so a re-run does not create duplicates.
