@@ -37,6 +37,27 @@ export function readField(fields, fieldId) {
   return null;
 }
 
+/**
+ * RR Evidence Keys is a paragraph field. Jira's v3 API returns it as an
+ * Atlassian Document Format doc, not a string, so collect its text nodes.
+ * Plain strings (v2 or a plain-text renderer) still work.
+ */
+export function readTextField(fields, fieldId) {
+  if (!fieldId || !fields) return null;
+  const value = fields[fieldId];
+  if (value && typeof value === 'object' && value.type === 'doc') return adfText(value);
+  return readField(fields, fieldId);
+}
+
+function adfText(node) {
+  if (!node || typeof node !== 'object') return '';
+  if (node.type === 'text') return typeof node.text === 'string' ? node.text : '';
+  if (node.type === 'hardBreak') return '\n';
+  const children = Array.isArray(node.content) ? node.content.map(adfText) : [];
+  const blocky = ['doc', 'bulletList', 'orderedList', 'listItem'].includes(node.type);
+  return children.join(blocky ? '\n' : '');
+}
+
 export function isEvidenceLink(type) {
   return Boolean(type) && sameName(type.name, LINK_TYPE_NAME);
 }

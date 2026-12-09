@@ -3,6 +3,7 @@ import {
   applyReportFields,
   planEvidence,
   readField,
+  readTextField,
   reportFromFetch,
 } from './evidence.js';
 
@@ -14,7 +15,7 @@ export function issueFieldIds(fieldIndex) {
 }
 
 export function planFromIssue(issue, fieldIndex) {
-  const evidenceText = fieldIndex?.evidence?.ok ? readField(issue.fields, fieldIndex.evidence.id) : null;
+  const evidenceText = fieldIndex?.evidence?.ok ? readTextField(issue.fields, fieldIndex.evidence.id) : null;
   return planEvidence({
     issueId: issue?.id,
     links: issue?.fields?.issuelinks || [],

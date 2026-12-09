@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HEADLINES, parseEvidenceKeys } from '../src/model.js';
 import { planFromIssue, releaseInput, reportsFromResponses } from '../src/assemble.js';
-import { planEvidence, readField, resolveFields } from '../src/evidence.js';
+import { planEvidence, readField, readTextField, resolveFields } from '../src/evidence.js';
 import { present } from '../src/present.js';
 import { fieldsOk } from './helpers.js';
 
@@ -41,6 +41,26 @@ test('readField accepts text and select values and rejects unknown shapes', () =
   assert.equal(readField({ customfield_10051: { value: 'Passed', id: '1' } }, 'customfield_10051'), 'Passed');
   assert.equal(readField({ customfield_10050: ' a91f ' }, 'customfield_10050'), ' a91f ');
   assert.equal(readField({ customfield_10050: { type: 'doc' } }, 'customfield_10050'), null);
+});
+
+test('RR Evidence Keys is read from the ADF doc Jira v3 returns for a paragraph field', () => {
+  const doc = {
+    type: 'doc',
+    version: 1,
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'RCPT-9' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'RCPT-4,' }, { type: 'hardBreak' }, { type: 'text', text: 'RCPT-5' }] },
+    ],
+  };
+  const text = readTextField({ customfield_10052: doc }, 'customfield_10052');
+  assert.deepEqual(parseEvidenceKeys(text), { ok: true, keys: ['RCPT-9', 'RCPT-4', 'RCPT-5'], invalid: [] });
+  assert.equal(readTextField({ customfield_10052: 'RCPT-9' }, 'customfield_10052'), 'RCPT-9');
+  assert.equal(readTextField({ customfield_10052: null }, 'customfield_10052'), null);
+  const planned = planFromIssue({
+    id: '100',
+    fields: { issuelinks: [], customfield_10052: doc },
+  }, fieldsOk);
+  assert.deepEqual(planned.items.map((item) => item.key), ['RCPT-9', 'RCPT-4', 'RCPT-5']);
 });
 
 test('parseEvidenceKeys rejects anything that is not an issue key', () => {
