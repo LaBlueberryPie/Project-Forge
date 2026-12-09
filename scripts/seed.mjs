@@ -152,8 +152,16 @@ async function ensureProject(key, name) {
 }
 
 async function ensureField(definition) {
-  const all = await jira('GET', '/rest/api/3/field');
-  const matches = all.json.filter((field) => field.name === definition.name);
+  // GET /field leaves out custom fields that are not on a screen yet, so a re-run
+  // would create duplicates. The paged search sees every custom field.
+  const matches = [];
+  let startAt = 0;
+  for (;;) {
+    const page = await jira('GET', `/rest/api/3/field/search?type=custom&query=${encodeURIComponent(definition.name)}&startAt=${startAt}&maxResults=50`);
+    matches.push(...(page.json.values || []).filter((field) => field.name === definition.name));
+    if (page.json.isLast !== false || !(page.json.values || []).length) break;
+    startAt += page.json.values.length;
+  }
   if (matches.length > 1) fail(`More than one Jira field is named ${definition.name}. Rename the extras and run the seed again.`);
   if (matches.length === 1) return matches[0].id;
   const created = await jira('POST', '/rest/api/3/field', definition);
@@ -229,8 +237,11 @@ async function addFieldsToScreens(projectId, fieldIds) {
     const screenSchemeIds = [...new Set((mappings.json.values || []).map((row) => row.screenSchemeId))];
     const screenIds = new Set();
     for (const screenSchemeId of screenSchemeIds) {
-      const scheme = await jira('GET', `/rest/api/3/screenscheme/${screenSchemeId}`);
-      for (const screenId of Object.values(scheme.json.screens || {})) screenIds.add(screenId);
+      // Jira Cloud has no GET /screenscheme/{id}; the list endpoint filters by id.
+      const page = await jira('GET', `/rest/api/3/screenscheme?id=${encodeURIComponent(screenSchemeId)}`);
+      for (const scheme of page.json.values || []) {
+        for (const screenId of Object.values(scheme.screens || {})) screenIds.add(screenId);
+      }
     }
     for (const screenId of screenIds) {
       const tabs = await jira('GET', `/rest/api/3/screens/${screenId}/tabs`);
@@ -262,6 +273,12 @@ async function ensureGroup() {
 }
 
 async function trySecurityScheme(projectId) {
+  // A security level can only be set by an account with Set Issue Security in the
+  // project. Without it the level never applies, so go straight to the locked project.
+  const perms = await jira('GET', `/rest/api/3/mypermissions?projectId=${projectId}&permissions=SET_ISSUE_SECURITY`);
+  if (!perms.json?.permissions?.SET_ISSUE_SECURITY?.havePermission) {
+    throw new Error('this account does not have Set Issue Security in the project');
+  }
   await ensureGroup();
   const listed = await jira('GET', '/rest/api/3/issuesecurityschemes', undefined, { allowError: true });
   if (listed.status === 404 || listed.status === 403) {
@@ -344,7 +361,8 @@ function issueFields(spec, fieldIds) {
   const fields = {};
   if (spec.build !== undefined) fields[fieldIds.build] = spec.build === '' ? null : spec.build;
   if (spec.result) fields[fieldIds.result] = { value: spec.result };
-  if (spec.evidence !== undefined) fields[fieldIds.evidence] = spec.evidence;
+  // RR Evidence Keys is a paragraph field, which the v3 API only accepts as ADF.
+  if (spec.evidence !== undefined) fields[fieldIds.evidence] = spec.evidence ? adf(spec.evidence) : null;
   if (spec.version) fields.fixVersions = [{ name: spec.version }];
   return fields;
 }
@@ -354,6 +372,16 @@ async function removeLink(releaseKey, reportKey) {
   for (const link of issue.json.fields.issuelinks || []) {
     const pointsAtReport = link.outwardIssue?.key === reportKey || link.inwardIssue?.key === reportKey;
     if (pointsAtReport && link.type?.name === LINK_TYPE_NAME) {
+      await jira('DELETE', `/rest/api/3/issueLink/${link.id}`);
+    }
+  }
+}
+
+async function removeOtherEvidenceLinks(releaseKey, keepKey) {
+  const issue = await jira('GET', `/rest/api/3/issue/${releaseKey}?fields=issuelinks`);
+  for (const link of issue.json.fields.issuelinks || []) {
+    const other = link.outwardIssue?.key || link.inwardIssue?.key;
+    if (link.type?.name === LINK_TYPE_NAME && other && other !== keepKey) {
       await jira('DELETE', `/rest/api/3/issueLink/${link.id}`);
     }
   }
@@ -399,8 +427,8 @@ async function lockProject(project) {
   await jira('PUT', `/rest/api/3/project/${project.key}/permissionscheme`, { id: scheme.id });
 }
 
-async function hideReport({ report, security }) {
-  if (security) {
+async function hideReport({ report, security, linkHidden, mainProjectKey }) {
+  if (security && report.key) {
     const updated = await jira('PUT', `/rest/api/3/issue/${report.key}`, {
       fields: { security: { id: security.levelId } },
     }, { allowError: true });
@@ -411,9 +439,18 @@ async function hideReport({ report, security }) {
     log('Issue security did not hide the report from this account. Locking a second project instead.');
   }
   const hiddenProject = await ensureProject(hiddenProjectKey, 'Release Receipt hidden');
-  const moved = report.projectKey === hiddenProject.key
-    ? report
-    : await jira('POST', '/rest/api/3/issue', {
+  // Jira will not link to an issue this account cannot see, so the hidden project
+  // is opened with the main project's permission scheme, linked, then locked again.
+  await unlockProject(hiddenProject, mainProjectKey);
+  const label = report.labels.find((item) => item.startsWith('rr-id-'));
+  const found = (await searchJql(`project = ${hiddenProject.key} AND labels = ${label}`))[0];
+  let moved;
+  if (found) {
+    await jira('PUT', `/rest/api/3/issue/${found.key}`, { fields: report.fields || {} });
+    moved = { key: found.key, id: found.id };
+    log(`Updated ${found.key} (${label}).`);
+  } else {
+    const created = await jira('POST', '/rest/api/3/issue', {
       fields: {
         project: { key: hiddenProject.key },
         summary: report.summary,
@@ -422,19 +459,31 @@ async function hideReport({ report, security }) {
         description: adf(report.description),
         ...(report.fields || {}),
       },
-    }).then((created) => ({
-      key: created.json.key,
-      id: created.json.id,
-      summary: report.summary,
-      labels: report.labels,
-      description: report.description,
-    }));
+    });
+    moved = { key: created.json.key, id: created.json.id };
+    log(`Created ${moved.key} (${label}).`);
+  }
+  moved = { ...moved, summary: report.summary, labels: report.labels, description: report.description };
+  await linkHidden(moved.key);
   await lockProject(hiddenProject);
   if (!(await isHidden(moved.key))) {
     fail(`${moved.key} is still readable by ${email}. Case 3 needs a report this account cannot open. Check issue security (Premium) or project permissions, then run the seed again.`);
   }
   log(`${moved.key} is hidden because ${hiddenProject.key} cannot be browsed by this account.`);
   return moved;
+}
+
+async function unlockProject(project, mainProjectKey) {
+  const current = await jira('GET', `/rest/api/3/project/${project.key}/permissionscheme`);
+  if (current.json?.name !== PERMISSION_SCHEME) return;
+  const main = await jira('GET', `/rest/api/3/project/${mainProjectKey}/permissionscheme`);
+  await jira('PUT', `/rest/api/3/project/${project.key}/permissionscheme`, { id: main.json.id });
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    const check = await jira('GET', `/rest/api/3/mypermissions?projectKey=${project.key}&permissions=BROWSE_PROJECTS,CREATE_ISSUES,LINK_ISSUES`);
+    const p = check.json?.permissions || {};
+    if (p.BROWSE_PROJECTS?.havePermission && p.CREATE_ISSUES?.havePermission && p.LINK_ISSUES?.havePermission) return;
+    await sleep(1000);
+  }
 }
 
 function appAndEnvironment() {
@@ -465,15 +514,23 @@ async function attachGate(projectId) {
   }
   try {
     const scheme = await jira('GET', `/rest/api/3/workflowscheme/project?projectId=${projectId}`);
+    // Jira Cloud returns { values: [{ projectIds, workflowScheme }] } here.
+    const workflowScheme = scheme.json.values?.[0]?.workflowScheme || scheme.json.workflowScheme;
     const names = new Set([
-      scheme.json.workflowScheme?.defaultWorkflow,
-      ...Object.values(scheme.json.workflowScheme?.issueTypeMappings || {}),
+      workflowScheme?.defaultWorkflow,
+      ...Object.values(workflowScheme?.issueTypeMappings || {}),
     ].filter(Boolean));
+    if (names.size === 0) {
+      log('Could not find the workflow used by the project.');
+      printManualGate();
+      return;
+    }
     const ari = extensionAri({ appId, environmentId, moduleKey: GATE_MODULE_KEY });
     for (const name of names) {
-      const searched = await jira('GET', `/rest/api/3/workflows/search?queryString=${encodeURIComponent(name)}&projectId=${projectId}`);
+      const searched = await jira('GET', `/rest/api/3/workflows/search?queryString=${encodeURIComponent(name)}&projectId=${projectId}&expand=values.transitions`);
       const workflow = (searched.json.values || []).find((item) => item.name === name) || searched.json.values?.[0];
-      if (!workflow?.transitions || !workflow.version) {
+      // Without expand=values.transitions the search returns an empty transitions array.
+      if (!workflow?.transitions?.length || !workflow.version) {
         log(`Workflow ${name} did not include transitions. Add the gate by hand.`);
         continue;
       }
@@ -490,8 +547,10 @@ async function attachGate(projectId) {
           changeSummary: 'Add the Release Receipt gate to Done transitions.',
         }],
       };
-      const validation = await jira('POST', '/rest/api/3/workflows/update/validation', body, { allowError: true });
-      if (validation.status >= 400) {
+      // The validation endpoint wraps the update request in { payload }.
+      const validation = await jira('POST', '/rest/api/3/workflows/update/validation', { payload: body }, { allowError: true });
+      const validationErrors = (validation.json?.errors || []).filter((item) => item?.level !== 'WARNING');
+      if (validation.status >= 400 || validationErrors.length) {
         log(`Jira rejected the workflow update for ${name}: ${JSON.stringify(validation.json).slice(0, 400)}`);
         printManualGate(name);
         continue;
@@ -668,36 +727,32 @@ async function main() {
     }, fieldIds);
   }
 
-  const visibleHidden = await ensureIssue(project, 'Task', reports.hidden, fieldIds);
-  created[reports.hidden.id] = visibleHidden;
   for (const spec of releases) {
     for (const reportId of spec.links) {
       await ensureLink(created[spec.id].key, created[reportId].key);
     }
   }
-  await ensureLink(created['billing-release'].key, visibleHidden.key);
-  await jira('PUT', `/rest/api/3/issue/${created['billing-release'].key}`, {
-    fields: { [evidenceId]: visibleHidden.key },
-  });
-  const hidden = await hideReport({
-    report: {
-      ...visibleHidden,
-      summary: reports.hidden.summary,
-      labels: reports.hidden.labels,
-      description: reports.hidden.description,
-      projectKey: project.key,
-      fields: issueFields(reports.hidden, fieldIds),
-    },
-    security,
-  });
-  if (hidden.key !== visibleHidden.key) {
-    await removeLink(created['billing-release'].key, visibleHidden.key);
-    await ensureLink(created['billing-release'].key, hidden.key);
-    await jira('PUT', `/rest/api/3/issue/${created['billing-release'].key}`, {
-      fields: { [evidenceId]: hidden.key },
-    });
-    created[reports.hidden.id] = hidden;
+  const billingKey = created['billing-release'].key;
+  const linkHidden = async (key) => {
+    await removeOtherEvidenceLinks(billingKey, key);
+    await ensureLink(billingKey, key);
+    await jira('PUT', `/rest/api/3/issue/${billingKey}`, { fields: { [evidenceId]: adf(key) } });
+  };
+  const hiddenSpec = {
+    summary: reports.hidden.summary,
+    labels: reports.hidden.labels,
+    description: reports.hidden.description,
+    projectKey: project.key,
+    fields: issueFields(reports.hidden, fieldIds),
+  };
+  let hiddenReport = { ...hiddenSpec, key: null, id: null };
+  if (security) {
+    const visibleHidden = await ensureIssue(project, 'Task', reports.hidden, fieldIds);
+    await linkHidden(visibleHidden.key);
+    hiddenReport = { ...hiddenSpec, ...visibleHidden };
   }
+  const hidden = await hideReport({ report: hiddenReport, security, linkHidden, mainProjectKey: project.key });
+  created[reports.hidden.id] = hidden;
   await jira('PUT', `/rest/api/3/issue/${created['checkout-release'].key}`, {
     fields: {
       description: adf(
