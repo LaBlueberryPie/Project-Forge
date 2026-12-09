@@ -139,7 +139,8 @@ export function gateDecision(presented) {
     };
   }
   const bits = [presented.headline, presented.detail, ...(presented.changes || []).map((change) => change.text)];
-  let errorMessage = `Release Receipt blocked this transition. ${bits.filter(Boolean).join(' ')}`;
+  const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
+  let errorMessage = `Release Receipt blocked this transition. ${sentences.join(' ')}`;
   if (errorMessage.length > 700) errorMessage = `${errorMessage.slice(0, 697)}...`;
   return { result: false, errorMessage };
 }
