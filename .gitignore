@@ -1,0 +1,6 @@
+node_modules/
+.forge/
+.env
+scripts/last-seed.json
+*.log
+dist/

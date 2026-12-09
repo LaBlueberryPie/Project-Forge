@@ -1,0 +1,310 @@
+import { HEADLINES, displayText, formatStamp, normalizeBuild } from './model.js';
+import { classifyReport, decideLive } from './verdict.js';
+import { compareReceipt, isWellFormedReceipt } from './receipt.js';
+
+/**
+ * Turn a release, the reports the current user could (or could not) read, and
+ * any sealed receipt into the panel and the workflow gate. Green is possible
+ * only for a verified release. A broken receipt is never shown as Verified.
+ */
+export function present(input) {
+  const model = modelNames();
+  const release = releaseCard(input.release);
+
+  if (!input.isRelease) {
+    return finish({
+      isRelease: false,
+      headline: HEADLINES.notRelease,
+      detail: 'Release Receipt checks issues of type Release, or issues labelled rr-release. Open the release ticket to see the verdict.',
+      liveCode: 'not_release',
+      receiptState: 'none',
+      canSeal: false,
+      release,
+      reports: [],
+      changes: [],
+      receipt: null,
+      history: [],
+      model,
+      note: null,
+    });
+  }
+
+  if (input.readError) {
+    return cantVerify(release, model, input, 'Jira could not be read, so this release cannot be verified.');
+  }
+  const fieldProblem = requiredFieldProblem(input.fields);
+  if (fieldProblem) return cantVerify(release, model, input, fieldProblem);
+  if (input.evidenceParse && input.evidenceParse.ok === false) {
+    const bad = (input.evidenceParse.invalid || []).join(', ') || 'an unreadable value';
+    return cantVerify(
+      release,
+      model,
+      input,
+      `RR Evidence Keys contains ${bad}, which is not an issue key. Ambiguous evidence cannot count as a pass.`,
+    );
+  }
+
+  const reports = (input.reports || []).map((report) => decorate(report, release, input.release?.buildRaw));
+  if (reports.some((report) => report.klass === 'inaccessible' || report.klass === 'ambiguous')) {
+    return cantVerify(release, model, input, unreadableDetail(reports), reports, input.receipt ? 'unconfirmable' : 'none');
+  }
+
+  const live = decideLive({
+    releaseBuildRaw: input.release?.buildRaw,
+    reports,
+    evidenceIndexOk: Boolean(input.fields?.evidence?.ok),
+  });
+
+  if (input.receipt && !isWellFormedReceipt(input.receipt)) {
+    return cantVerify(
+      release,
+      model,
+      input,
+      'The stored receipt could not be read, so this release cannot be verified.',
+      reports,
+      'unconfirmable',
+    );
+  }
+
+  let receiptState = input.receipt ? 'intact' : 'none';
+  let changes = [];
+  if (input.receipt) {
+    const compared = compareReceipt(input.receipt, {
+      buildRaw: input.release?.buildRaw,
+      reports,
+    });
+    if (!compared.intact || live.code !== 'verified') {
+      receiptState = 'broken';
+      changes = compared.changes;
+      if (compared.intact && live.code !== 'verified') {
+        changes = [{ text: `The sealed evidence no longer verifies. The live check is: ${live.headline}` }];
+      }
+    }
+  }
+
+  if (receiptState === 'broken') {
+    const canSeal = live.code === 'verified';
+    return finish({
+      isRelease: true,
+      headline: HEADLINES.receiptBroken,
+      detail: canSeal
+        ? 'The sealed receipt no longer matches the evidence. The reports would pass again only after a new receipt is sealed.'
+        : `The sealed receipt no longer matches the evidence. The live check is: ${live.headline}`,
+      liveCode: live.code,
+      receiptState,
+      canSeal,
+      release,
+      reports,
+      changes,
+      receipt: receiptCard(input.receipt),
+      history: historyCards(input.history),
+      model,
+      note: canSeal ? 'Seal a new receipt if you accept the evidence as it stands now.' : null,
+    });
+  }
+
+  const canSeal = live.code === 'verified' && receiptState === 'none';
+  return finish({
+    isRelease: true,
+    headline: live.headline,
+    detail: live.detail,
+    liveCode: live.code,
+    receiptState,
+    canSeal,
+    release,
+    reports,
+    changes: [],
+    receipt: input.receipt ? receiptCard(input.receipt) : null,
+    history: historyCards(input.history),
+    model,
+    note: canSeal
+      ? 'Seal a receipt to record the build, the report, the result, and the report’s last updated time. The release gate blocks Done until that receipt exists and still matches.'
+      : null,
+  });
+}
+
+export function gateDecision(presented) {
+  if (!presented.isRelease) return { result: true };
+  if (
+    presented.receiptState === 'intact'
+    && presented.liveCode === 'verified'
+    && presented.headline === HEADLINES.verified
+  ) {
+    return { result: true };
+  }
+  if (presented.liveCode === 'verified' && presented.receiptState === 'none') {
+    return {
+      result: false,
+      errorMessage: 'Release Receipt blocked this transition. The evidence matches this build, but no receipt has been sealed. Open the issue and seal the receipt, then try again.',
+    };
+  }
+  const bits = [presented.headline, presented.detail, ...(presented.changes || []).map((change) => change.text)];
+  let errorMessage = `Release Receipt blocked this transition. ${bits.filter(Boolean).join(' ')}`;
+  if (errorMessage.length > 700) errorMessage = `${errorMessage.slice(0, 697)}...`;
+  return { result: false, errorMessage };
+}
+
+function cantVerify(release, model, input, detail, reports = [], receiptState = 'none') {
+  return finish({
+    isRelease: true,
+    headline: HEADLINES.cantVerify,
+    detail,
+    liveCode: 'cant_verify',
+    receiptState,
+    canSeal: false,
+    release,
+    reports,
+    changes: [],
+    receipt: input.receipt && isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
+    history: historyCards(input.history),
+    model,
+    note: null,
+  });
+}
+
+function finish(parts) {
+  const lozenge = lozengeFor(parts.headline);
+  const success = parts.headline === HEADLINES.verified
+    && parts.liveCode === 'verified'
+    && parts.receiptState !== 'broken'
+    && parts.receiptState !== 'unconfirmable';
+  return {
+    ...parts,
+    tone: success ? 'success' : toneFor(parts.headline),
+    appearance: success ? 'success' : appearanceFor(parts.headline),
+    lozenge: lozenge.appearance,
+    lozengeText: lozenge.text,
+    sealLabel: parts.receiptState === 'broken' ? 'Seal a new receipt' : 'Seal receipt',
+  };
+}
+
+function toneFor(headline) {
+  if (headline === HEADLINES.notRelease) return 'information';
+  if (headline === HEADLINES.cantVerify) return 'warning';
+  return 'danger';
+}
+
+function appearanceFor(headline) {
+  if (headline === HEADLINES.cantVerify) return 'warning';
+  if (headline === HEADLINES.notRelease) return 'information';
+  return 'error';
+}
+
+function lozengeFor(headline) {
+  if (headline === HEADLINES.verified) return { appearance: 'success', text: 'Verified' };
+  if (headline === HEADLINES.cantVerify) return { appearance: 'warning', text: "Can't verify" };
+  if (headline === HEADLINES.receiptBroken) return { appearance: 'danger', text: 'Receipt broken' };
+  if (headline === HEADLINES.notRelease) return { appearance: 'information', text: 'Not a release' };
+  return { appearance: 'danger', text: 'Not verified' };
+}
+
+function decorate(report, release, releaseBuildRaw) {
+  const klass = classifyReport(normalizeBuild(releaseBuildRaw), report);
+  const rest = { ...report };
+  delete rest.fields;
+  delete rest.httpStatus;
+  return {
+    ...rest,
+    klass,
+    buildDisplay: displayText(report.buildRaw) || 'Not set',
+    resultDisplay: displayText(report.resultRaw) || 'Not set',
+    urlPath: report.key ? `/browse/${report.key}` : null,
+    mark: markFor(klass),
+    comparison: comparisonFor(release, report, klass),
+  };
+}
+
+function markFor(klass) {
+  if (klass === 'pass_match') return 'Covers this build';
+  if (klass === 'fail_match') return 'Failed on this build';
+  if (klass === 'pass_other' || klass === 'fail_other') return 'Different build';
+  if (klass === 'ambiguous') return 'Incomplete';
+  return 'Not readable';
+}
+
+function comparisonFor(release, report, klass) {
+  const label = report.key || 'A linked report';
+  if (klass === 'inaccessible') {
+    return `${label} is listed as Release evidence, but Jira did not return it for your user. RR Build ID and RR Test Result were not read.`;
+  }
+  return `Compared RR Build ID: ${release.key || 'this release'} is "${release.buildDisplay}", ${label} is "${displayText(report.buildRaw) || 'empty'}". RR Test Result on ${label} is "${displayText(report.resultRaw) || 'empty'}".`;
+}
+
+function unreadableDetail(reports) {
+  const hidden = reports.filter((report) => report.klass === 'inaccessible');
+  const incomplete = reports.filter((report) => report.klass === 'ambiguous');
+  const parts = [];
+  if (hidden.length) {
+    const names = hidden.map((report) => report.key || 'a linked report').join(', ');
+    parts.push(`${names} is not visible to you, or the link could not be resolved. Hidden evidence cannot count as a pass.`);
+  }
+  if (incomplete.length) {
+    const names = incomplete.map((report) => report.key || 'a linked report').join(', ');
+    parts.push(`${names} is missing RR Build ID or a Passed/Failed RR Test Result.`);
+  }
+  return parts.join(' ');
+}
+
+function requiredFieldProblem(fields) {
+  if (!fields?.build?.ok) {
+    return fields?.build?.reason === 'ambiguous'
+      ? 'More than one field is named RR Build ID, so the build cannot be compared.'
+      : 'RR Build ID is not on this site. Run the seed script before treating a release as verified.';
+  }
+  if (!fields?.result?.ok) {
+    return fields?.result?.reason === 'ambiguous'
+      ? 'More than one field is named RR Test Result, so the result cannot be compared.'
+      : 'RR Test Result is not on this site. Run the seed script before treating a release as verified.';
+  }
+  return null;
+}
+
+function releaseCard(release = {}) {
+  const buildDisplay = displayText(release.buildRaw) || 'Not set';
+  return {
+    key: release.key || null,
+    id: release.id ? String(release.id) : null,
+    summary: release.summary || '',
+    buildDisplay,
+    buildFieldName: 'RR Build ID',
+    fixVersions: release.fixVersions || [],
+  };
+}
+
+function modelNames() {
+  return {
+    linkType: 'Release evidence',
+    buildField: 'RR Build ID',
+    resultField: 'RR Test Result',
+    evidenceField: 'RR Evidence Keys',
+  };
+}
+
+function receiptCard(receipt) {
+  return {
+    sealedAt: receipt.sealedAt,
+    sealedAtDisplay: formatStamp(receipt.sealedAt),
+    verifierDisplayName: receipt.verifierDisplayName || receipt.verifierAccountId || 'Unknown user',
+    verifierAccountId: receipt.verifierAccountId || null,
+    buildDisplay: receipt.buildRaw || 'Not set',
+    reports: (receipt.reports || []).map((report) => ({
+      key: report.key,
+      buildDisplay: report.buildRaw || 'Not set',
+      resultDisplay: report.resultRaw || 'Not set',
+      updated: report.updated || '',
+      updatedDisplay: formatStamp(report.updated),
+    })),
+  };
+}
+
+function historyCards(entries) {
+  return [...(entries || [])].reverse().map((entry) => ({
+    sealedAt: entry.sealedAt,
+    sealedAtDisplay: formatStamp(entry.sealedAt),
+    verifierDisplayName: entry.verifierDisplayName || entry.verifierAccountId || 'Unknown user',
+    buildDisplay: entry.buildRaw || 'Not set',
+    summary: (entry.reports || [])
+      .map((report) => `${report.key} ${report.resultRaw || 'unset'} on ${report.buildRaw || 'unset'}`)
+      .join('; '),
+  }));
+}

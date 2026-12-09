@@ -1,0 +1,124 @@
+import {
+  BUILD_FIELD_NAME,
+  HISTORY_LIMIT,
+  RESULT_FIELD_NAME,
+  displayText,
+  normalizeBuild,
+  normalizeResult,
+} from './model.js';
+
+export function buildFingerprint({ release, reports, verifier, sealedAt }) {
+  return {
+    version: 1,
+    releaseIssueId: String(release.id),
+    releaseKey: release.key,
+    buildFieldName: BUILD_FIELD_NAME,
+    resultFieldName: RESULT_FIELD_NAME,
+    buildId: normalizeBuild(release.buildRaw),
+    buildRaw: displayText(release.buildRaw),
+    reports: reports
+      .map((report) => ({
+        id: String(report.id),
+        key: report.key,
+        buildId: normalizeBuild(report.buildRaw),
+        buildRaw: displayText(report.buildRaw),
+        result: normalizeResult(report.resultRaw),
+        resultRaw: displayText(report.resultRaw),
+        updated: report.updated || '',
+      }))
+      .sort((left, right) => left.id.localeCompare(right.id)),
+    verifierAccountId: verifier.accountId,
+    verifierDisplayName: verifier.displayName,
+    sealedAt,
+  };
+}
+
+export function isWellFormedReceipt(receipt) {
+  if (!receipt || receipt.version !== 1) return false;
+  if (!receipt.releaseIssueId || !Array.isArray(receipt.reports)) return false;
+  return receipt.reports.every((report) => report && report.id);
+}
+
+export function appendHistory(entries, fingerprint) {
+  const next = [...(entries || []), historyEntry(fingerprint)];
+  return next.slice(-HISTORY_LIMIT);
+}
+
+export function historyEntry(fingerprint) {
+  return {
+    sealedAt: fingerprint.sealedAt,
+    verifierAccountId: fingerprint.verifierAccountId,
+    verifierDisplayName: fingerprint.verifierDisplayName,
+    releaseKey: fingerprint.releaseKey,
+    buildRaw: fingerprint.buildRaw,
+    reports: (fingerprint.reports || []).map((report) => ({
+      key: report.key,
+      buildRaw: report.buildRaw,
+      resultRaw: report.resultRaw,
+      updated: report.updated,
+    })),
+  };
+}
+
+/**
+ * Compare a sealed fingerprint with the evidence just read as the current user.
+ * Any edit, relink, or build change is a break. The receipt itself is not rewritten.
+ */
+export function compareReceipt(receipt, current) {
+  const changes = [];
+  const currentNorm = normalizeBuild(current.buildRaw);
+  if ((receipt.buildId || null) !== currentNorm) {
+    changes.push({
+      text: `Release ${BUILD_FIELD_NAME} changed from ${show(receipt.buildRaw)} to ${show(current.buildRaw)}.`,
+    });
+  }
+  if (receipt.buildFieldName && receipt.buildFieldName !== BUILD_FIELD_NAME) {
+    changes.push({
+      text: `Build field name changed from ${receipt.buildFieldName} to ${BUILD_FIELD_NAME}.`,
+    });
+  }
+
+  const currentById = new Map((current.reports || []).map((report) => [String(report.id), report]));
+  const seen = new Set();
+  for (const previous of receipt.reports || []) {
+    seen.add(String(previous.id));
+    const now = currentById.get(String(previous.id));
+    const label = previous.key || previous.id;
+    if (!now) {
+      changes.push({ text: `${label} is no longer linked as Release evidence.` });
+      continue;
+    }
+    const nowLabel = now.key || label;
+    if (normalizeBuild(previous.buildId) !== normalizeBuild(now.buildRaw)) {
+      changes.push({
+        text: `${BUILD_FIELD_NAME} on ${nowLabel} changed from ${show(previous.buildRaw)} to ${show(now.buildRaw)}.`,
+      });
+    }
+    if ((previous.result || null) !== normalizeResult(now.resultRaw)) {
+      changes.push({
+        text: `${RESULT_FIELD_NAME} on ${nowLabel} changed from ${show(previous.resultRaw)} to ${show(now.resultRaw)}.`,
+      });
+    }
+    if ((previous.updated || '') !== (now.updated || '')) {
+      changes.push({
+        text: `${nowLabel} was updated at ${now.updated || 'an unknown time'} (the receipt sealed ${previous.updated || 'an unknown time'}).`,
+      });
+    }
+    if (previous.key && now.key && previous.key !== now.key) {
+      changes.push({ text: `Report key changed from ${previous.key} to ${now.key}.` });
+    }
+  }
+  for (const now of current.reports || []) {
+    if (!seen.has(String(now.id))) {
+      changes.push({
+        text: `${now.key || now.id} was linked after the receipt was sealed.`,
+      });
+    }
+  }
+  return { intact: changes.length === 0, changes };
+}
+
+function show(value) {
+  const text = displayText(value);
+  return text || 'empty';
+}

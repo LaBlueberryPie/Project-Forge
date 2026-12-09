@@ -1,0 +1,98 @@
+import React, { useEffect, useState } from 'react';
+import { invoke } from '@forge/bridge';
+import {
+  Heading,
+  Link,
+  Lozenge,
+  SectionMessage,
+  Spinner,
+  Stack,
+  Text,
+  useProductContext,
+} from '@forge/react';
+
+const RollupPage = () => {
+  const context = useProductContext();
+  const siteUrl = context?.siteUrl || '';
+  const [state, setState] = useState({ phase: 'loading', rollup: null });
+
+  useEffect(() => {
+    let cancelled = false;
+    invoke('getRollup')
+      .then((rollup) => {
+        if (!cancelled) setState({ phase: 'ready', rollup });
+      })
+      .catch(() => {
+        if (!cancelled) setState({ phase: 'error', rollup: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (state.phase === 'loading') {
+    return (
+      <Stack space="space.100">
+        <Spinner label="Checking releases" />
+        <Text>Checking releases</Text>
+      </Stack>
+    );
+  }
+
+  if (state.phase === 'error' || !state.rollup) {
+    return (
+      <SectionMessage appearance="warning" title="Can't verify">
+        <Text>Release tickets could not be read.</Text>
+      </SectionMessage>
+    );
+  }
+
+  const { rollup } = state;
+  if (rollup.error) {
+    return (
+      <SectionMessage appearance="warning" title="Can't verify">
+        <Text>{rollup.error}</Text>
+      </SectionMessage>
+    );
+  }
+
+  return (
+    <Stack space="space.200">
+      <Heading size="medium">Release Receipt</Heading>
+      <Text>
+        {`Verdicts for release tickets in ${rollup.projectKey}, grouped by fix version. A version is settled only when every listed release is verified and its receipt is intact.`}
+      </Text>
+      {!rollup.complete ? (
+        <SectionMessage appearance="warning" title="Incomplete rollup">
+          <Text>More than 25 release tickets match. This page does not claim the rest are verified.</Text>
+        </SectionMessage>
+      ) : null}
+      {rollup.groups.length === 0 ? (
+        <Text>No release tickets labelled rr-release are in this project.</Text>
+      ) : null}
+      {rollup.groups.map((group) => (
+        <Stack space="space.100" key={group.version}>
+          <Heading size="small">
+            {`${group.version}${rollup.complete && group.settled ? ' · all sealed' : ''}`}
+          </Heading>
+          {group.rows.map((row) => (
+            <Stack space="space.050" key={`${group.version}-${row.key}`}>
+              <Text>
+                {row.key ? (
+                  <Link href={siteUrl ? `${siteUrl}/browse/${row.key}` : row.urlPath} openNewTab>
+                    {row.key}
+                  </Link>
+                ) : 'Release'}
+                {row.summary ? ` ${row.summary}` : ''}
+              </Text>
+              <Lozenge appearance={row.lozenge}>{row.lozengeText}</Lozenge>
+              <Text>{row.headline}</Text>
+            </Stack>
+          ))}
+        </Stack>
+      ))}
+    </Stack>
+  );
+};
+
+export default RollupPage;
