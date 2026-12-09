@@ -10,8 +10,15 @@ export async function run(event) {
       errorMessage: "Can't verify. Release Receipt did not receive the work item, so this transition is blocked.",
     };
   }
+  const accountId = event?.user?.accountId;
+  if (!accountId) {
+    return {
+      result: false,
+      errorMessage: "Can't verify. Release Receipt did not receive the user performing the transition, so this transition is blocked.",
+    };
+  }
   try {
-    const presented = present(await loadRelease(issueKey));
+    const presented = present(await loadRelease(issueKey, { accountId }));
     return gateDecision(presented);
   } catch {
     return {

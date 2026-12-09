@@ -14,23 +14,34 @@ import { groupRollup } from './rollup.js';
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
-async function jira(path, options = {}) {
-  return api.asUser().requestJira(path, {
+/**
+ * The panel and project page run with the viewer present, so asUser() works.
+ * A workflow validator runs in the background with no user session; there the
+ * transitioning user's accountId is passed in and the request uses offline
+ * impersonation (read:jira-work has allowImpersonation in the manifest), so
+ * Jira still applies that person's permissions, never the app's.
+ */
+async function jira(path, options = {}, accountId = null) {
+  const actor = accountId ? api.asUser(accountId) : api.asUser();
+  return actor.requestJira(path, {
     ...options,
     headers: { ...JSON_HEADERS, ...(options.headers || {}) },
   });
 }
 
-export async function loadRelease(issueKey) {
-  const catalog = await readCatalog();
+export async function loadRelease(issueKey, { accountId = null } = {}) {
+  const catalog = await readCatalog(accountId);
   if (!catalog.ok) return releaseInput({ readError: catalog.error });
   const fieldIndex = resolveFields(catalog.fields);
-  const issueResponse = await jira(route`/rest/api/3/issue/${issueKey}?fields=${issueFieldIds(fieldIndex).join(',')}`);
-  if (!issueResponse.ok) return releaseInput({ fieldIndex, readError: 'Jira could not be read, so this release cannot be verified.' });
+  const issueResponse = await jira(route`/rest/api/3/issue/${issueKey}?fields=${issueFieldIds(fieldIndex).join(',')}`, {}, accountId);
+  if (!issueResponse.ok) {
+    console.warn(`[release-receipt] issue read failed: HTTP ${issueResponse.status}`);
+    return releaseInput({ fieldIndex, readError: 'Jira could not be read, so this release cannot be verified.' });
+  }
   const issue = await issueResponse.json();
   const planned = planFromIssue(issue, fieldIndex);
   const draft = releaseInput({ issue, fieldIndex, reports: [] });
-  const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => readReport(ref, fieldIndex))) : [];
+  const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => readReport(ref, fieldIndex, accountId))) : [];
   const reports = reportsFromResponses(planned.items, responses, fieldIndex);
   const stored = draft.isRelease && issue.id ? await readStored(issue.id) : { receipt: null, history: [], storageError: false };
   return releaseInput({
@@ -120,20 +131,24 @@ export async function loadRollup(projectKey) {
   return { projectKey, groups: groupRollup(rows), complete, error: null };
 }
 
-async function readCatalog() {
+async function readCatalog(accountId = null) {
   try {
-    const response = await jira(route`/rest/api/3/field`);
-    if (!response.ok) return { ok: false, error: 'fields' };
+    const response = await jira(route`/rest/api/3/field`, {}, accountId);
+    if (!response.ok) {
+      console.warn(`[release-receipt] field catalog read failed: HTTP ${response.status}`);
+      return { ok: false, error: 'fields' };
+    }
     return { ok: true, fields: await response.json() };
-  } catch {
+  } catch (error) {
+    console.warn(`[release-receipt] field catalog read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
     return { ok: false, error: 'fields' };
   }
 }
 
-async function readReport(ref, fieldIndex) {
+async function readReport(ref, fieldIndex, accountId = null) {
   if (ref.unresolved || (!ref.key && !ref.id)) return { status: 404, body: null };
   const target = ref.key || ref.id;
-  const response = await jira(route`/rest/api/3/issue/${target}?fields=${issueFieldIds(fieldIndex).join(',')}`);
+  const response = await jira(route`/rest/api/3/issue/${target}?fields=${issueFieldIds(fieldIndex).join(',')}`, {}, accountId);
   if (!response.ok) return { status: response.status, body: null };
   return { status: 200, body: await response.json() };
 }
@@ -149,7 +164,8 @@ async function readStored(issueId) {
       history: Array.isArray(history?.entries) ? history.entries : [],
       storageError: false,
     };
-  } catch {
+  } catch (error) {
+    console.warn(`[release-receipt] receipt store read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
     return { receipt: null, history: [], storageError: true };
   }
 }
