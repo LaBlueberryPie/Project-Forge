@@ -80,7 +80,7 @@ const rollup = {
   }))),
 };
 
-// A broken receipt as the 2.12.0 resolver returned it: old detail plus a separate re-seal note.
+// A broken receipt, as the current resolver returns it (built with the real present()).
 const sealedFp = buildFingerprint({
   release: { id: '100', key: 'RCPT-15', buildRaw: 'a91f' },
   reports: [report({ id: '201', key: 'RCPT-8', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T08:32:20.494+0000' })],
@@ -91,20 +91,11 @@ const brokenNow = present(releaseInput({
   reports: [report({ id: '201', key: 'RCPT-8', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T10:33:16.783+0000' })],
   receipt: sealedFp,
 }));
-const brokenOld = {
-  ...brokenNow,
-  detail: 'The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.',
-  note: 'Seal a new receipt if you accept the evidence as it stands now.',
-};
-
 const cases = [
   { name: 'panel: different build', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: wrong } }, expect: [HEADLINES.differentBuild || 'Not verified: tests ran on a different build', '7b42'] },
   { name: 'panel: matching build', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: verified } }, expect: ['Verified', 'a91f', 'Seal receipt'] },
   { name: "panel: can't verify", entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: hidden } }, expect: ["Can't verify", 'RCPH-1'] },
-  { name: 'panel: broken receipt, 2.12.0 resolver payload merged to one line', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: brokenOld } },
-    expect: ['Receipt broken', 'The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.'],
-    count: { 'record it again': 0, 'seal a new receipt': 1 } },
-  { name: 'panel: broken receipt, current resolver payload', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: brokenNow } },
+  { name: 'panel: broken receipt', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: brokenNow } },
     expect: ['Receipt broken', 'The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.'],
     count: { 'record it again': 0, 'seal a new receipt': 1 } },
   { name: 'panel: resolver throws', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { error: 'Resolver exploded' } }, expect: ["Can't verify", 'could not load this release', 'Details: Resolver exploded', 'Check again'] },

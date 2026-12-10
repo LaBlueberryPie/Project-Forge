@@ -36,7 +36,7 @@ Narration: “Someone changes the report after the release was approved. The old
 
 Shot: transition the release to Done again. Hold on Jira’s error. The issue stays in To Do.
 
-Narration: “Done is blocked, with the same reason the panel shows. Release Receipt stopped the Jira transition.”
+Narration: “Done is blocked. Jira’s flag says the receipt is broken and shows what changed since it was sealed. Release Receipt stopped the Jira transition.”
 
 ## 2:50–3:20 Wrong build
 
@@ -76,7 +76,7 @@ Run these from the repository folder, with `JIRA_BASE_URL`, `JIRA_EMAIL` and `JI
 5. Move the release to Done: Jira refuses.
 6. For another take, go back to step 1.
 
-What the refusal says, verbatim from our test run on the second site (a comment added to the report, release already sealed once), as of version 2.13.0: “Release Receipt blocked this transition. Receipt broken: RCPT-8 was updated at 2026-12-10 10:33:16.783 UTC (when sealed: 2026-12-10 08:32:20.494 UTC).” (Ticket keys and times differ between sites and runs. Every time the panel and the gate show is in UTC, in this format.)
+What the refusal says, verbatim from our test run on the second site (a comment added to the report, release already sealed once), as of version 2.15.0: “Release Receipt blocked this transition. Receipt broken: RCPT-8 was updated at 2026-12-10 12:19:03.181 UTC (when sealed: 2026-12-10 08:32:20.494 UTC).” (Ticket keys and times differ between sites and runs. Every time the panel and the gate show is in UTC, in this format.)
 
 ## What changed (panel wording)
 

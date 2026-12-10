@@ -21,7 +21,7 @@ Release Receipt is an issue panel on the release ticket. It reads the ticket’s
 
 **Seal receipt** writes a fingerprint to Forge storage: the build, each report key, the result, the report’s last updated time, and who sealed it. Edit the report, relink it, or comment on it, and the panel says **Receipt broken: evidence changed since verification**. Under that headline a **What changed** section lists each difference from the sealed receipt: a changed result or build on a report, a new updated time, or a report linked or unlinked after the seal. The detail reads “The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.” The seal is in Forge storage, not a Jira field, so editing the issue cannot rewrite it.
 
-A workflow validator blocks the Jira transition into Done and Released unless the verdict is Verified and that receipt is still intact. The message is the same reason the panel shows. Issues that are not release tickets are allowed through.
+A workflow validator blocks the Jira transition into Done and Released unless the verdict is Verified and that receipt is still intact. The message gives the same verdict as the panel. For a broken receipt the flag is shorter: it starts with “Receipt broken:” and lists what changed since the seal. Issues that are not release tickets are allowed through.
 
 A project page groups up to 25 release tickets by fix version. It calls a version all sealed only when every listed release is verified and the receipt is intact.
 
@@ -105,7 +105,7 @@ If it says the gate could not be attached, follow the printed clicks: **Settings
 
 | Ticket (label) | Done transition | Result |
 | --- | --- | --- |
-| Release checkout service (`rr-id-checkout-release`), linked to the 7b42 report | refused | **Release Receipt blocked this transition. Not verified: tests ran on a different build.** The release build is a91f. The report has RR Build ID 7b42 (Passed). |
+| Release checkout service (`rr-id-checkout-release`), linked to the 7b42 report | refused | **Release Receipt blocked this transition. Not verified: tests ran on a different build.** The release build is a91f. RCPT-1 has RR Build ID 7b42 (Passed). |
 | Same release, with the 7b42 report unlinked and the a91f report linked (`rr-id-report-a91f`) | refused | **Release Receipt blocked this transition. The evidence matches this build, but no receipt has been sealed.** Open the issue and seal the receipt, then try again. |
 | Release billing service (`rr-id-billing-release`) | refused | **Release Receipt blocked this transition. Can't verify.** The hidden report (found in the release's change history) is not visible to you… |
 | Release shipping service (`rr-id-shipping-release`), which gained a second report in the locked project after setup | refused | **Release Receipt blocked this transition. Can't verify.** The hidden report (found in the release's change history) is not visible to you… |
@@ -117,7 +117,7 @@ The **matching build is verified but still refused** because nobody has sealed i
    2. Move it to Done. The gate allows it.
    3. Move it back to To Do. Open its report (`rr-id-report-payments`), change **RR Test Result** from Passed to Failed, save.
    4. Back on the release, click **Check again**. The panel says **Receipt broken: evidence changed since verification**.
-   5. Move it to Done. Jira refuses, with the same reason.
+   5. Move it to Done. Jira refuses. The flag starts with “Release Receipt blocked this transition. Receipt broken:” and then lists what changed since the seal, as quoted in `DEMO.md`.
 
 We tested the gate on the second site as a normal Jira user who is not an app contributor: in the browser, that user sealed a new receipt on the payments release and Done was allowed; after a comment on its report, the panel said **Receipt broken** and Done was refused. Through REST, that user got the same refusals as the site admin on all eight demo releases (different build, no linked report, tests failed, no build identifier, reports disagree, Can't verify for both hidden reports, and receipt broken), and a non-release report ticket passed through to Done.
 

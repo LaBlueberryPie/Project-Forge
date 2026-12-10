@@ -36,7 +36,7 @@ export function decideLive({ releaseBuildRaw, reports, evidenceIndexOk }) {
     return {
       code: 'no_report',
       headline: HEADLINES.noReport,
-      detail: 'Link a test report with the Release evidence link. A report you may not be allowed to open must also be listed in RR Evidence Keys.',
+      detail: 'Link a test report to this release with the Release evidence link.',
       tone: 'danger',
     };
   }

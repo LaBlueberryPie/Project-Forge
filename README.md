@@ -37,7 +37,7 @@ Editing the report, changing its build or result, linking a different report, or
 
 The history on the panel is the last 20 seals: who, what was compared, and when.
 
-The **Release Receipt gate** is a `jira:workflowValidator`. On a transition into Done or Released it allows the move only when the verdict is Verified and the receipt is intact. Anything else is blocked, with the same reason the panel shows. Issues that are not release tickets are allowed through, so a shared workflow does not trap unrelated work. The validator reads Jira as the person performing the transition. It does not seal a receipt for them.
+The **Release Receipt gate** is a `jira:workflowValidator`. On a transition into Done or Released it allows the move only when the verdict is Verified and the receipt is intact. Anything else is blocked, with the same verdict as the panel. For a broken receipt the flag is shorter: it starts with “Receipt broken:” and lists what changed since the seal. Issues that are not release tickets are allowed through, so a shared workflow does not trap unrelated work. The validator reads Jira as the person performing the transition. It does not seal a receipt for them.
 
 Opening the project page **Release Receipt** lists up to 25 release tickets in that project, grouped by fix version. A version is described as all sealed only when every listed release is verified and its receipt is intact. A truncated list says so and does not claim the rest passed.
 
@@ -188,7 +188,7 @@ Bundles `src/index.js` and `src/validator.js` with the same webpack settings `fo
 npm run ui-check
 ```
 
-Needs Chrome or Chromium. It bundles the real `src/frontend/index.jsx` and `rollup.jsx` with esbuild and loads them in headless Chrome twice: once with simple stand-ins for the UI Kit components, and once with the real `@forge/react` reconciler and a fake Jira host that answers `invoke` and collects the document UI Kit would send to Jira. Resolver data comes from the real `present()` function. It checks the different-build, verified and Can't verify panels, the project page, and the error states for a resolver that throws or never answers.
+Needs Chrome or Chromium. It bundles the real `src/frontend/index.jsx` and `rollup.jsx` with esbuild and loads them in headless Chrome twice: once with simple stand-ins for the UI Kit components, and once with the real `@forge/react` reconciler and a fake Jira host that answers `invoke` and collects the document UI Kit would send to Jira. Resolver data comes from the real `present()` function. It checks the different-build, verified, Can't verify and broken-receipt panels (the broken-receipt banner must give the re-seal advice once), the project page, and the error states for a resolver that throws or never answers.
 
 ## Layout
 

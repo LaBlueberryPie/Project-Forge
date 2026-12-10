@@ -26,29 +26,6 @@ const evidenceCard = xcss({
   borderRadius: 'border.radius',
 });
 
-const OLD_BROKEN_DETAIL = 'The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.';
-const MERGED_BROKEN_DETAIL = 'The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.';
-
-/**
- * The broken-receipt banner gives the re-seal advice once. The panel's resolver and the
- * workflow gate are separate Forge functions; after 2.13.0 the gate returned the new text
- * while the panel still received the 2.12.0 pair (old detail plus a separate note). Normalise
- * that older pair here so the banner reads as one merged line whichever resolver answers.
- */
-export function bannerText(receipt) {
-  let detail = receipt?.detail;
-  let note = receipt?.note || null;
-  const broken = receipt?.receiptState === 'broken' || /^Receipt broken/.test(receipt?.headline || '');
-  if (broken) {
-    if (detail === OLD_BROKEN_DETAIL) detail = MERGED_BROKEN_DETAIL;
-    if (note && (note === 'Seal a new receipt if you accept the evidence as it stands now.'
-      || note === 'Seal a new receipt to record it again.')) {
-      note = null;
-    }
-  }
-  return { detail, note };
-}
-
 const ReceiptPanel = () => {
   const context = useProductContext();
   const siteUrl = context?.siteUrl || '';
@@ -121,7 +98,6 @@ const ReceiptPanel = () => {
   }
 
   const receipt = state.receipt;
-  const banner = bannerText(receipt);
   return (
     <Stack space="space.200">
       <Inline alignBlock="center" spread="space-between">
@@ -129,8 +105,8 @@ const ReceiptPanel = () => {
         <Lozenge appearance={receipt.lozenge} maxWidth={180}>{receipt.lozengeText}</Lozenge>
       </Inline>
       <SectionMessage appearance={receipt.appearance} title={receipt.headline}>
-        <Text>{banner.detail}</Text>
-        {banner.note ? <Text>{banner.note}</Text> : null}
+        <Text>{receipt.detail}</Text>
+        {receipt.note ? <Text>{receipt.note}</Text> : null}
       </SectionMessage>
       {state.sealError ? (
         <SectionMessage appearance="warning" title="Receipt not sealed">
