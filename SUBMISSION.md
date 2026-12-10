@@ -2,9 +2,9 @@
 
 Static Signal Ltd (UK). Codegeist 2026, Apps for Software Teams.
 
-Install link: `[INSTALL_LINK]`
+Install link: `https://developer.atlassian.com/console/install/4bf32fe9-8a7d-48a2-990c-f607635a080b?signature=AYABeCH5%2FjJloLCoZ%2BuhSwEqFpIAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBIGvG8Ju66eNEjfXFp1hCGQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIPvphydeSurwu4iewIBEIA7Bp9QqCzX4vUOxH1WMTdjzlZHkL%2FGtoLfzINOT%2FkpYu8jHGGYXWZXKxReJSasbdylAOTNgIfGRgHlL8EAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF7%2FYwzhdhkGt%2Fze2L2e2MCAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMvCO5geVOoRlOi%2FbWAgEQgDuAkhQVi%2BYmT%2BidGobPz8O5UF%2FiUTvl35l1ZEC%2BH7lFuQtoHNphw9SrrM4G0w7DjNO6sOWcZK6v%2FXexggAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfeTz84xgm0C67rmz8o1Wz8AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwgMCWxaYP6NjUrUccCARCAOxiCMhPcv3gX0ZUd1Sz19vA%2By%2BwgeGBhwp4SungM1tbpqff1a%2FFOz7UfsUfCPSjOhaJgiatvoOXI3hdFAgAAAAAMAAAQAAAAAAAAAAAAAAAAAHZFWCf94056lJjl16WB%2Bbr%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADI6nGJ2EDXPlci2RgyNET31xnhYOX7prlbrgZ%2BpLLcKj9WIBG8lqzSISz2R0RvPj25YE3PxRq110%2F0QOFAWIKymDTM%3D&product=jira`
 
-Replace `[INSTALL_LINK]` with the Forge distribution link for app `ari:cloud:ecosystem::app/4bf32fe9-8a7d-48a2-990c-f607635a080b` before submitting. Judges install that link on their own Jira Cloud site, then run the seed below.
+This is the Forge distribution link (“Sharing with anyone”) for app `ari:cloud:ecosystem::app/4bf32fe9-8a7d-48a2-990c-f607635a080b`. It is tested: the app was installed on a second Jira Cloud site through it. Judges install that link on their own Jira Cloud site, then run the seed below.
 
 ## The problem
 
@@ -81,12 +81,12 @@ Re-seal from the panel is already there after the evidence is fixed. Next is opt
 
 Follow this on a brand-new Jira Cloud site. About ten minutes. Nothing here needs the Forge CLI.
 
-**You need:** a Jira Cloud site where you are a site admin (a trial or paid plan is the safe choice; the app’s gate edits a project workflow, which has not been tried on the Free plan), Node.js 22 or newer, and `git`.
+**You need:** a Jira Cloud site where you are a site admin, Node.js 22 or newer, and `git` (or a downloaded copy of this repository). The seed was run end to end on a second, fresh site (paid plan). It has not been tried on the Free plan.
 
-1. **Install the app.** Open `[INSTALL_LINK]` while signed in as a site admin, choose your site, choose **Jira**, and accept the permissions (`read:jira-work` including acting as the user making a transition, `read:jira-user`, and `storage:app`). Do not install it twice: re-installing wipes the app’s sealed receipts.
-2. **Make a Jira API token.** Go to <https://id.atlassian.com/manage-profile/security/api-tokens>, create a token, and copy it. It is used only by the seed script on your machine, to create fictional demo tickets.
-3. **Get the seed script.** `git clone` this repository and `cd` into it. There is no `npm install`.
-4. **Run the seed.**
+1. **Install the app.** Open `https://developer.atlassian.com/console/install/4bf32fe9-8a7d-48a2-990c-f607635a080b?signature=AYABeCH5%2FjJloLCoZ%2BuhSwEqFpIAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBIGvG8Ju66eNEjfXFp1hCGQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIPvphydeSurwu4iewIBEIA7Bp9QqCzX4vUOxH1WMTdjzlZHkL%2FGtoLfzINOT%2FkpYu8jHGGYXWZXKxReJSasbdylAOTNgIfGRgHlL8EAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF7%2FYwzhdhkGt%2Fze2L2e2MCAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMvCO5geVOoRlOi%2FbWAgEQgDuAkhQVi%2BYmT%2BidGobPz8O5UF%2FiUTvl35l1ZEC%2BH7lFuQtoHNphw9SrrM4G0w7DjNO6sOWcZK6v%2FXexggAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfeTz84xgm0C67rmz8o1Wz8AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwgMCWxaYP6NjUrUccCARCAOxiCMhPcv3gX0ZUd1Sz19vA%2By%2BwgeGBhwp4SungM1tbpqff1a%2FFOz7UfsUfCPSjOhaJgiatvoOXI3hdFAgAAAAAMAAAQAAAAAAAAAAAAAAAAAHZFWCf94056lJjl16WB%2Bbr%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADI6nGJ2EDXPlci2RgyNET31xnhYOX7prlbrgZ%2BpLLcKj9WIBG8lqzSISz2R0RvPj25YE3PxRq110%2F0QOFAWIKymDTM%3D&product=jira` while signed in as a site admin, choose your site, choose **Jira**, and accept the permissions (`read:jira-work` including acting as the user making a transition, `read:jira-user`, and `storage:app`). Do not install it twice: re-installing wipes the app’s sealed receipts. On our second site this install worked through this link.
+2. **Make a Jira API token.** Go to <https://id.atlassian.com/manage-profile/security/api-tokens>, create a token, and copy it. It is used only by the scripts on your machine, to create fictional demo tickets.
+3. **Get the seed script.** `git clone` this repository (or download its source) and `cd` into the folder that contains `scripts/seed.mjs`, `SUBMISSION.md` and `README.md`. There is no `npm install`.
+4. **Run the seed**, from that folder:
 
 ```bash
 export JIRA_BASE_URL=https://your-site.atlassian.net
@@ -95,22 +95,40 @@ export JIRA_API_TOKEN=your-jira-api-token
 node scripts/seed.mjs
 ```
 
-The seed creates a company-managed project **RCPT** (the workflow gate does not run on team-managed projects), a second project **RCPH** that your account cannot browse (this is how a report is hidden from you), the fields (`RR Build ID`, `RR Test Result`, `RR Evidence Keys`), the link type **Release evidence**, fictional release and report tickets, and it attaches **Release Receipt gate** to the Done transition. It then checks the app’s verdicts against the live tickets and prints the ticket URLs. It is safe to run again.
+The seed creates a company-managed project **RCPT** (the workflow gate does not run on team-managed projects), a second project **RCPH** that your account cannot browse (this is how a report is hidden from you), the fields (`RR Build ID`, `RR Test Result`, `RR Evidence Keys`), the link type **Release evidence**, fictional release and report tickets, and it attaches **Release Receipt gate** to the Done transition. It then checks the app’s verdicts against the live tickets and prints the ticket URLs. It takes about a minute and is safe to run again.
 
-**What to look for in the output:** a line that says the hidden report is hidden, a line that the gate is attached (or already attached), and `ok` for each demo ticket. If it says the gate could not be attached, follow the printed clicks: **Settings → Work items → Workflows →** the RCPT workflow **→ Edit →** the transition into Done **→ Validators → Add validator → Release Receipt gate → Update → Publish**.
+**Ticket numbers are not fixed.** The seed finds tickets by label (`rr-id-…`), not by key. On our test site the checkout release is RCPT-7; on our second site it is RCPT-9. Use the keys the seed prints, or search `labels = rr-id-checkout-release`.
 
-5. **Check the panel and the gate.** Open the tickets the seed printed. The **Release Receipt** panel appears on release issues. Open the checkout release first.
+**What to look for in the output:**
+- a line that says the hidden report is hidden (for each of RCPH-1 and RCPH-2);
+- `Attached the gate on … to: Done.` (or `already on … Done`);
+- `ok` for the demo tickets.
 
-| Ticket | What you should see |
-| --- | --- |
-| Release checkout service (`rr-id-checkout-release`) | **Not verified: tests ran on a different build** |
-| Unlink the 7b42 report, link the a91f report (`rr-id-report-a91f`) with **Release evidence**, then **Check again** | **Verified** |
-| Release billing service (`rr-id-billing-release`) | **Can't verify** (its report is in a project you cannot browse) |
-| Release shipping service (`rr-id-shipping-release`) | **Can't verify** (a second report was linked after setup and is hidden from you) |
-| Release payments service (`rr-id-payments-release`): **Seal receipt**, move it to Done | Allowed |
-| Move it back to To Do, set the payments report’s RR Test Result to Failed, **Check again**, then move it to Done | **Receipt broken: evidence changed since verification**, and Jira refuses the move |
+One line says `skip … shipping-release: the app answers "Can't verify"; this script reads as the same user and cannot see the hidden link.` That is expected. It is the hidden-report-added-later case, and `node scripts/prove-hidden.mjs` proves it with the gate (step 6).
 
-6. **Reset and repeat (optional).** `node scripts/demo-reset.mjs` with the same three variables puts the demo back to its starting state. It deletes nothing.
+If it says the gate could not be attached, follow the printed clicks: **Settings → Work items → Workflows →** the RCPT workflow **→ Edit →** the transition into Done **→ Validators → Add validator → Release Receipt gate → Update → Publish**.
+
+5. **Check the gate.** Each check below is a Done transition on a release ticket: open the issue, change its status to **Done**, and read Jira’s message. Everything you try stays in To Do. These are the results from our second, fresh site, installed through the link above:
+
+| Ticket (label) | Done transition | Result |
+| --- | --- | --- |
+| Release checkout service (`rr-id-checkout-release`), linked to the 7b42 report | refused | **Release Receipt blocked this transition. Not verified: tests ran on a different build.** The release build is a91f. The report has RR Build ID 7b42 (Passed). |
+| Same release, with the 7b42 report unlinked and the a91f report linked (`rr-id-report-a91f`) | refused | **Release Receipt blocked this transition. The evidence matches this build, but no receipt has been sealed.** Open the issue and seal the receipt, then try again. |
+| Release billing service (`rr-id-billing-release`) | refused | **Release Receipt blocked this transition. Can't verify.** The hidden report (found in the release's change history) is not visible to you… |
+| Release shipping service (`rr-id-shipping-release`), which gained a second report in the locked project after setup | refused | **Release Receipt blocked this transition. Can't verify.** The hidden report (found in the release's change history) is not visible to you… |
+
+The **matching build is verified but still refused** because nobody has sealed it. That is deliberate: the gate needs a sealed receipt. Seal it yourself with step 6.
+
+6. **Seal, and see the gate allow and then block.** This part needs a person in the browser, because only the **Seal receipt** button writes a seal.
+   1. Open Release payments service (`rr-id-payments-release`). The panel says **Verified**. Click **Seal receipt**.
+   2. Move it to Done. The gate allows it.
+   3. Move it back to To Do. Open its report (`rr-id-report-payments`), change **RR Test Result** from Passed to Failed, save.
+   4. Back on the release, click **Check again**. The panel says **Receipt broken: evidence changed since verification**.
+   5. Move it to Done. Jira refuses, with the same reason.
+
+7. **Reset and repeat (optional).** `node scripts/demo-reset.mjs` with the same three variables puts the demo back to its starting state. It deletes nothing, and it works on a second site too.
+
+**Hidden report added later, as a script:** `node scripts/prove-hidden.mjs` links and unlinks a report in the locked project on the shipping release and prints the gate’s answer each time: blocked, then back to “no receipt has been sealed”, then blocked again. It leaves the link in place.
 
 Leaving the 7b42 report linked when you add the a91f report shows **Not verified: linked reports disagree**.
 

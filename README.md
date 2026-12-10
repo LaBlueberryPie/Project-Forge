@@ -146,7 +146,9 @@ export JIRA_API_TOKEN=your-jira-api-token
 node scripts/seed.mjs
 ```
 
-The seed finds the Release Receipt gate by asking Jira which Forge rules are installed on the site, so it works for a site that only used the install link. (If you do have the Forge CLI, `FORGE_ENVIRONMENT_ID` is used as a fallback.) The app has to be installed first. If it is not, the seed still creates the tickets and prints the clicks that add **Release Receipt gate** to the Done transition.
+The seed is in the folder that contains this README (`scripts/seed.mjs`). It finds the Release Receipt gate by asking Jira which Forge rules are installed on the site, so it works for a site that only used the install link. (If you do have the Forge CLI, `FORGE_ENVIRONMENT_ID` is used as a fallback.) The app has to be installed first. If it is not, the seed still creates the tickets and prints the clicks that add **Release Receipt gate** to the Done transition.
+
+Issue keys are not fixed: the seed finds tickets by label (`rr-id-…`), and the keys differ between sites (the checkout release is RCPT-7 on the test site and RCPT-9 on a second site). Use the keys the seed prints. The seed’s line `skip … shipping-release` is expected: that release has a hidden second report, which the seed cannot see itself, and `scripts/prove-hidden.mjs` proves it through the gate.
 
 Optional overrides if the keys are taken: `RELEASE_RECEIPT_PROJECT_KEY` (default `RCPT`) and `RELEASE_RECEIPT_HIDDEN_PROJECT_KEY` (default `RCPH`).
 
@@ -195,6 +197,7 @@ With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e deve
 - Reinstalling the app creates a new Forge storage partition. Old seals are gone. Run the demo seal again.
 - The rollup stops at 25 release tickets and says the list is incomplete.
 - Live run on a clean site (10 December 2026): deployed to production, installed, seeded, and the seed self-check passed for all six releases. The gate was attached to Done by REST and blocked RCPT-7 (different build), RCPT-7 again once verified but unsealed, and RCPT-8 (Can't verify).
+- Second site (staticsignaljudge, fresh, installed through the public install link, 10 December 2026): the first seed run stopped with `POST /rest/api/3/permissionscheme -> 400 Group 'rr-release-receipt-locked' does not exist`. The empty group was only created on the issue-security path, which a fresh site skips, and the test site already had the group from earlier. The seed now creates the group before it builds the locked permission scheme. The re-run completed, and the gate was attached to Done by the seed.
 - On that site the account had no **Set Issue Security** permission, so the seed used the locked second project (`RCPH`) for the hidden report. The seed checks that permission first and does not change permission schemes it did not create.
 - A report added after setup in a project the releaser cannot browse is found from the change history (see above). Without that, Jira would drop the link and the release could look clean.
 - Jira’s v3 API returns the `RR Evidence Keys` paragraph field as an ADF document, so the app reads its text nodes. Writes from the seed are ADF too.

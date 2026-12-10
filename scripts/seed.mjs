@@ -419,6 +419,9 @@ async function isHidden(key) {
 }
 
 async function lockProject(project) {
+  // The locked scheme names an empty group. On a site that never created it (a fresh
+  // site that has no issue security), Jira rejects the scheme, so create the group first.
+  await ensureGroup();
   const listed = await jira('GET', '/rest/api/3/permissionscheme');
   let scheme = (listed.json.permissionSchemes || []).find((item) => item.name === PERMISSION_SCHEME);
   if (!scheme) {
