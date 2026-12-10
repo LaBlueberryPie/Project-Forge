@@ -35,14 +35,29 @@ this upgrade for the Codegeist submission.
 - Several `rr-ship.zip` / `rr-qa.sigstore.json` attachments → **Can't verify**
   (ambiguous; no arbitrary pick).
 - Empty or oversized package (metadata or bytes; cap 32 MiB) → **Can't verify**.
-- Attachment download HTTP error, redirect, or JSON body → **Can't verify**.
+- Package download HTTP error, redirect, or JSON body → **Can't verify**.
 - Invalid JSON attestation, provenance-only attestation, or wrong workflow
   signer → never green.
-- Sealed A → remove package → Receipt broken (digest no longer present); re-add A
-  → Verified. Sealed A → B → different-package story (unchanged).
+- Sealed A → remove package → **Can't verify**: “The receipt was sealed with package
+  sha256:…, but no package is attached now.” No “Seal a new receipt” button, the gate
+  blocks Done, and `sealRelease` refuses to store a receipt without a package digest
+  when the stored receipt had one. Re-add A → Verified, intact. Sealed A → B →
+  different-package story (unchanged). Receipts that never had a package digest keep
+  2.15.0 behaviour.
+- Attached `rr-qa.sigstore.json` is read with a separate attestation download check
+  that accepts a JSON body (any content-type). The package download still rejects
+  JSON error bodies. Invalid JSON attestations → Can't verify.
 - Releases without `rr-ship.zip` keep the 2.15.0 panel/gate behaviour.
 
-## Checks run
+## Checks run (review fixes: attestation JSON download, removed-package re-seal)
+
+- `npm test` — 101 pass
+- `npx eslint .` — clean
+- `forge lint -e development` — no issues
+- `npm run bundle-check` — includes load with `src/trust` hidden
+- `npm run ui-check` — pass
+
+## Earlier checks
 
 - `npm test` — 92 pass
 - `npx eslint` — clean

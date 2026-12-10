@@ -111,6 +111,33 @@ export function present(input) {
     }
   }
 
+  // A receipt sealed with a package digest stays bound to that package. If no
+  // rr-ship.zip is attached now, do not fall back to build-id-only verification
+  // ("Receipt broken … seal a new receipt"), because re-sealing would store a
+  // receipt with no package digest and turn the release green. Fail closed:
+  // Can't verify, and no new seal without a package.
+  const sealedPackageDigest = typeof input.receipt?.packageDigest === 'string' ? input.receipt.packageDigest : '';
+  if (sealedPackageDigest && input.packageBinding?.requested !== true) {
+    const detail = `The receipt was sealed with package sha256:${sealedPackageDigest.slice(0, 12)}…, but no package is attached now.`;
+    return finish({
+      isRelease: true,
+      headline: HEADLINES.cantVerify,
+      detail,
+      liveCode: 'cant_verify',
+      receiptState: 'unconfirmable',
+      canSeal: false,
+      release,
+      reports,
+      changes: [],
+      receipt: receiptCard(input.receipt),
+      history: historyCards(input.history),
+      model,
+      packageBinding: input.packageBinding || null,
+      sealedPackageMissing: true,
+      note: null,
+    });
+  }
+
   // Package-binding failures are a sharper story than generic "receipt broken":
   // the signed QA evidence may still be valid, but it belongs to another package,
   // or the evidence is missing/untrusted (Can't verify).
@@ -229,10 +256,11 @@ export function gateDecision(presented) {
     const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
     return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
   }
-  // Missing/untrusted package evidence after sealing (or before): Can't verify.
+  // Missing/untrusted package evidence after sealing (or before), or a receipt
+  // sealed with a package whose package is no longer attached: Can't verify.
   if (
     presented.headline === HEADLINES.cantVerify
-    && presented.packageBinding?.requested
+    && (presented.packageBinding?.requested || presented.sealedPackageMissing)
   ) {
     const bits = [presented.headline, presented.detail];
     const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
@@ -295,6 +323,7 @@ function finish(parts) {
     && parts.receiptState !== 'unconfirmable';
   return {
     packageBinding: parts.packageBinding || null,
+    sealedPackageMissing: Boolean(parts.sealedPackageMissing),
     ...parts,
     tone: success ? 'success' : toneFor(parts.headline),
     appearance: success ? 'success' : appearanceFor(parts.headline),

@@ -166,15 +166,15 @@ test('sealed A → remove package → re-add A', () => {
     receipt: sealed,
     packageBinding: { requested: false },
   }));
-  // Package-bound seal with the package removed: receipt broken (sealed digest gone), not Verified.
-  // Live build-id evidence still matches, so a new seal without a package is allowed — same as
-  // other "receipt broken but live verified" cases. Done stays blocked until that re-seal.
-  assert.equal(removed.headline, HEADLINES.receiptBroken);
+  // Package-bound seal with the package removed: fail closed. Can't verify, and no
+  // re-seal without a package (a re-seal would drop the package binding).
+  assert.equal(removed.headline, HEADLINES.cantVerify);
   assert.notEqual(removed.tone, 'success');
-  assert.ok(removed.changes.some((change) => /no longer present/i.test(change.text)));
-  assert.equal(removed.canSeal, true);
+  assert.match(removed.detail, /no package is attached now/);
+  assert.equal(removed.canSeal, false);
   assert.equal(gateDecision(removed).result, false);
-  assert.match(gateDecision(removed).errorMessage, /Receipt broken/i);
+  assert.match(gateDecision(removed).errorMessage, /Can't verify/);
+  assert.doesNotMatch(gateDecision(removed).errorMessage, /Receipt broken/i);
 
   const restored = present(releaseInput({
     reports,

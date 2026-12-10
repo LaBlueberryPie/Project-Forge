@@ -139,3 +139,16 @@ function show(value) {
   const text = displayText(value);
   return text || 'empty';
 }
+
+/**
+ * True when writing `next` would drop a package binding recorded by `existing`:
+ * the stored receipt names a package digest and the new receipt would have none.
+ * Used by sealRelease so a package-bound receipt can never be replaced by an
+ * unbound one (for example after rr-ship.zip was deleted).
+ */
+export function dropsSealedPackageBinding(existing, next) {
+  const sealed = typeof existing?.packageDigest === 'string' ? existing.packageDigest : '';
+  if (!sealed) return false;
+  const nextDigest = typeof next?.packageDigest === 'string' ? next.packageDigest : '';
+  return !nextDigest;
+}

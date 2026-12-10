@@ -307,30 +307,47 @@ export function packageBindingVerdict(result) {
 
 
 /**
- * Pure interpretation of an attachment download response. Fail closed on
- * redirects, HTTP errors, empty bodies, and JSON error payloads.
+ * Shared transport checks for an attachment download: redirects, HTTP errors,
+ * and empty bodies fail closed. Returns { ok: false, detail } or { ok: true, bytes }.
  */
-export function interpretAttachmentDownload({ status, contentType = '', bytes }) {
+function checkAttachmentTransport({ status, bytes }, noun, cannotVerify) {
   if (status === 303 || status === 301 || status === 302) {
     return {
       ok: false,
-      detail: 'The package attachment could not be read without leaving Jira, so the bytes about to ship cannot be verified.',
+      detail: `The ${noun} could not be read without leaving Jira, so ${cannotVerify}.`,
     };
   }
   if (!(status >= 200 && status < 300)) {
     return {
       ok: false,
-      detail: `The package attachment could not be read (HTTP ${status}), so the bytes about to ship cannot be verified.`,
+      detail: `The ${noun} could not be read (HTTP ${status}), so ${cannotVerify}.`,
     };
   }
-  const type = String(contentType || '').toLowerCase();
   const buffer = bytes == null ? null : Buffer.from(bytes);
   if (!buffer || !buffer.length) {
     return {
       ok: false,
-      detail: 'The package attachment is empty, so the bytes about to ship cannot be verified.',
+      detail: `The ${noun} is empty, so ${cannotVerify}.`,
     };
   }
+  return { ok: true, bytes: buffer };
+}
+
+/**
+ * Pure interpretation of a package (rr-ship.zip) download response. Fail closed on
+ * redirects, HTTP errors, empty bodies, and JSON error payloads. A Jira error body
+ * must never be hashed as the package, so a JSON content-type or a body that parses
+ * as JSON is rejected.
+ */
+export function interpretAttachmentDownload({ status, contentType = '', bytes }) {
+  const transport = checkAttachmentTransport(
+    { status, bytes },
+    'package attachment',
+    'the bytes about to ship cannot be verified',
+  );
+  if (!transport.ok) return transport;
+  const buffer = transport.bytes;
+  const type = String(contentType || '').toLowerCase();
   if (type.includes('application/json') || type.includes('+json')) {
     return {
       ok: false,
@@ -350,6 +367,40 @@ export function interpretAttachmentDownload({ status, contentType = '', bytes })
     }
   }
   return { ok: true, bytes: buffer };
+}
+
+/**
+ * Pure interpretation of a QA attestation (rr-qa.sigstore.json) download response.
+ * The attestation is itself JSON, so a JSON body is expected and accepted whatever
+ * content-type Jira reports. Redirects, HTTP errors, empty bodies, and bodies that
+ * are not valid JSON fail closed (Can't verify).
+ * Returns { ok: true, bytes, bundle } with the parsed bundle, or { ok: false, detail }.
+ */
+export function interpretAttestationDownload({ status, bytes }) {
+  const transport = checkAttachmentTransport(
+    { status, bytes },
+    'rr-qa.sigstore.json attachment',
+    'the package cannot be verified',
+  );
+  if (!transport.ok) return transport;
+  let text = transport.bytes.toString('utf8');
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  let bundle;
+  try {
+    bundle = JSON.parse(text);
+  } catch {
+    return {
+      ok: false,
+      detail: 'rr-qa.sigstore.json could not be parsed as JSON, so the package cannot be verified.',
+    };
+  }
+  if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
+    return {
+      ok: false,
+      detail: 'rr-qa.sigstore.json is not a Sigstore bundle, so the package cannot be verified.',
+    };
+  }
+  return { ok: true, bytes: transport.bytes, bundle };
 }
 
 /** Load the optional bundled demo attestation (present only after Jonathon's push). */

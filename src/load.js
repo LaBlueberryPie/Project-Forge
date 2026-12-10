@@ -9,12 +9,13 @@ import {
   reportsFromResponses,
 } from './assemble.js';
 import { present } from './present.js';
-import { appendHistory, buildFingerprint } from './receipt.js';
+import { appendHistory, buildFingerprint, dropsSealedPackageBinding } from './receipt.js';
 import { evidenceKeysFromHistory, evidencePhrases } from './history.js';
 import { groupRollup, mapLimit, shortReason } from './rollup.js';
 import {
   assessPackageBytes,
   interpretAttachmentDownload,
+  interpretAttestationDownload,
   loadBundledDemoAttestation,
   packageBindingRequested,
   selectAttestationAttachment,
@@ -135,27 +136,21 @@ async function readPackageBinding(issue, accountId) {
     }
     const att = attPick.attachment;
     if (att?.id) {
-      const raw = await downloadAttachment(att.id, accountId);
+      // The attestation is JSON: use the attestation interpreter, which accepts a JSON
+      // body. The package interpreter rejects JSON bodies (Jira error payloads).
+      const raw = await downloadAttachment(att.id, accountId, { kind: 'attestation' });
       if (!raw.ok) {
         return {
           requested: true,
           result: {
             ok: false,
             code: 'invalid',
-            detail: 'rr-qa.sigstore.json could not be read, so the package cannot be verified.',
+            detail: raw.detail || 'rr-qa.sigstore.json could not be read, so the package cannot be verified.',
           },
           packageFilename: pack.filename,
         };
       }
-      try {
-        bundle = JSON.parse(Buffer.from(raw.bytes).toString('utf8'));
-      } catch {
-        return {
-          requested: true,
-          result: { ok: false, code: 'invalid', detail: 'rr-qa.sigstore.json could not be parsed as JSON.' },
-          packageFilename: pack.filename,
-        };
-      }
+      bundle = raw.bundle;
     }
     if (!bundle) bundle = loadBundledDemoAttestation();
     return {
@@ -172,7 +167,7 @@ async function readPackageBinding(issue, accountId) {
   }
 }
 
-async function downloadAttachment(attachmentId, accountId) {
+async function downloadAttachment(attachmentId, accountId, { kind = 'package' } = {}) {
   if (!attachmentId) {
     return { ok: false, detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' };
   }
@@ -187,9 +182,11 @@ async function downloadAttachment(attachmentId, accountId) {
     console.warn(`[release-receipt] attachment body read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
     return { ok: false, detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' };
   }
-  const interpreted = interpretAttachmentDownload({ status: response.status, contentType, bytes });
+  const interpreted = kind === 'attestation'
+    ? interpretAttestationDownload({ status: response.status, contentType, bytes })
+    : interpretAttachmentDownload({ status: response.status, contentType, bytes });
   if (!interpreted.ok) {
-    console.warn(`[release-receipt] attachment download rejected: HTTP ${response.status}`);
+    console.warn(`[release-receipt] ${kind} attachment download rejected: HTTP ${response.status}`);
   }
   return interpreted;
 }
@@ -211,6 +208,15 @@ export async function sealRelease(issueKey, accountId) {
     sealedAt: new Date().toISOString(),
     packageDigest: loaded.packageBinding?.result?.ok ? loaded.packageBinding.result.digest : null,
   });
+  // Defence in depth: even if the panel offered a seal, never replace a receipt
+  // that recorded a package digest with one that has none.
+  if (dropsSealedPackageBinding(loaded.receipt, fingerprint)) {
+    return {
+      ok: false,
+      error: `The existing receipt was sealed with package sha256:${String(loaded.receipt.packageDigest).slice(0, 12)}…, but no verified package is attached now. Nothing was sealed.`,
+      presented,
+    };
+  }
   const history = appendHistory(loaded.history, fingerprint);
   try {
     await kvs.set(receiptStorageKey(loaded.release.id), fingerprint);
