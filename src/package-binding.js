@@ -281,6 +281,17 @@ export function evaluateStatement(statement, packageDigestHex) {
     };
   }
   const predicate = statement.predicate || {};
+  // test-result v0.1 configuration is required by the spec and always emitted by
+  // qa-attest.yml. When present it must be an array; a string/object must not pass.
+  // Absence is still accepted so unit fixtures without it keep working.
+  if (predicate.configuration != null && !Array.isArray(predicate.configuration)) {
+    return {
+      ok: false,
+      code: 'invalid',
+      digest: packageDigestHex,
+      detail: 'The signed QA attestation is not a valid test-result predicate (configuration is not an array).',
+    };
+  }
   const result = String(predicate.result || '').trim().toUpperCase();
   // failedTests is optional; when present it must be an array. A string/object
   // must not be ignored (that would fail open on a malformed PASSED claim).
@@ -431,9 +442,29 @@ export function interpretAttachmentDownload({ status, contentType = '', bytes })
     };
   }
   // Even with a binary content-type, a JSON error body must not be hashed as the package.
-  if (buffer[0] === 0x7b /* { */) {
+  // Jira (or a proxy) may prefix whitespace/BOM, or return a JSON array; sniff past that.
+  let offset = 0;
+  if (
+    buffer.length >= 3
+    && buffer[0] === 0xef
+    && buffer[1] === 0xbb
+    && buffer[2] === 0xbf
+  ) {
+    offset = 3;
+  }
+  while (
+    offset < buffer.length
+    && (buffer[offset] === 0x20
+      || buffer[offset] === 0x09
+      || buffer[offset] === 0x0a
+      || buffer[offset] === 0x0d)
+  ) {
+    offset += 1;
+  }
+  const first = buffer[offset];
+  if (first === 0x7b /* { */ || first === 0x5b /* [ */) {
     try {
-      JSON.parse(buffer.toString('utf8'));
+      JSON.parse(buffer.slice(offset).toString('utf8'));
       return {
         ok: false,
         detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.',

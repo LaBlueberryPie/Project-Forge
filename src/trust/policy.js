@@ -29,8 +29,33 @@ export const PACKAGE_BINDING_READY = false;
 /** e.g. 'staticsignal/release-receipt-demo' — set after the public demo repo exists. */
 export const EXPECTED_REPO = '';
 
-/** e.g. 'staticsignal/release-receipt-demo/.github/workflows/qa-attest.yml' */
+/**
+ * e.g. 'staticsignal/release-receipt-demo/.github/workflows/qa-attest.yml'
+ * Must start with EXPECTED_REPO + '/'. GitHub Fulcio puts job_workflow_ref in the
+ * certificate SAN as https://github.com/{OWNER}/{REPO}/.github/workflows/{FILE}@refs/...
+ */
 export const EXPECTED_WORKFLOW_PATH = '';
+
+/**
+ * Build the @sigstore/verify identity policy for a GitHub Actions workflow SAN.
+ * Returns null when the expected identity is incomplete or inconsistent
+ * (workflow path must be under the expected repo).
+ * Unit tests call this with explicit values; signerPolicy() uses the ship flags.
+ */
+export function buildSignerPolicy({ ready, repo, workflowPath, issuer = GITHUB_ACTIONS_ISSUER }) {
+  if (!ready) return null;
+  const trimmedRepo = String(repo || '').trim();
+  const trimmedPath = String(workflowPath || '').trim();
+  if (!trimmedRepo || !trimmedPath) return null;
+  // EXPECTED_REPO is otherwise only checked non-empty; require it to prefix the
+  // workflow path so a mismatched pair cannot accept another repo's workflow.
+  if (!trimmedPath.startsWith(`${trimmedRepo}/`)) return null;
+  const escaped = trimmedPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return {
+    subjectAlternativeName: new RegExp(`^https://github.com/${escaped.replace(/\//g, '\\/')}@refs/.+$`),
+    extensions: { issuer },
+  };
+}
 
 /**
  * Build the @sigstore/verify identity policy for the expected GitHub Actions
@@ -38,12 +63,11 @@ export const EXPECTED_WORKFLOW_PATH = '';
  * Unit tests may pass an explicit policy into verifyPackageQa instead.
  */
 export function signerPolicy() {
-  if (!PACKAGE_BINDING_READY || !EXPECTED_REPO || !EXPECTED_WORKFLOW_PATH) return null;
-  const escaped = EXPECTED_WORKFLOW_PATH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return {
-    subjectAlternativeName: new RegExp(`^https://github.com/${escaped.replace(/\//g, '\\/')}@refs/.+$`),
-    extensions: { issuer: GITHUB_ACTIONS_ISSUER },
-  };
+  return buildSignerPolicy({
+    ready: PACKAGE_BINDING_READY,
+    repo: EXPECTED_REPO,
+    workflowPath: EXPECTED_WORKFLOW_PATH,
+  });
 }
 
 export function policySummary() {

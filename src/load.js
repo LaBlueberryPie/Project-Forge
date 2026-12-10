@@ -9,7 +9,7 @@ import {
   reportsFromResponses,
 } from './assemble.js';
 import { present } from './present.js';
-import { appendHistory, buildFingerprint, dropsSealedPackageBinding } from './receipt.js';
+import { appendHistory, buildFingerprint, dropsSealedPackageBinding, sealedPackageDigest } from './receipt.js';
 import { evidenceKeysFromHistory, evidencePhrases } from './history.js';
 import { groupRollup, mapLimit, shortReason } from './rollup.js';
 import {
@@ -220,9 +220,10 @@ export async function sealRelease(issueKey, accountId) {
   // Defence in depth: even if the panel offered a seal, never replace a receipt
   // that recorded a package digest with one that has none.
   if (dropsSealedPackageBinding(loaded.receipt, fingerprint)) {
+    const sealed = sealedPackageDigest(loaded.receipt);
     return {
       ok: false,
-      error: `The existing receipt was sealed with package sha256:${String(loaded.receipt.packageDigest).slice(0, 12)}…, but no verified package is attached now. Nothing was sealed.`,
+      error: `The existing receipt was sealed with package sha256:${sealed.slice(0, 12)}…, but no verified package is attached now. Nothing was sealed.`,
       presented,
     };
   }

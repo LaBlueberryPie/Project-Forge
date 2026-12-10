@@ -83,7 +83,9 @@ export function compareReceipt(receipt, current) {
     const nowDigest = typeof current.packageDigest === 'string' && current.packageDigest
       ? current.packageDigest
       : null;
-    if (nowDigest !== sealedDigest) {
+    // Digests are normally lowercase hex from sha256Hex, but compare case-insensitively
+    // so a stored uppercase digest cannot look like a different package.
+    if (!samePackageDigest(nowDigest, sealedDigest)) {
       changes.push({
         text: nowDigest
           ? `The package attached now, sha256:${nowDigest.slice(0, 12)}…, is not the package the receipt was sealed with, sha256:${sealedDigest.slice(0, 12)}….`
@@ -136,6 +138,11 @@ export function compareReceipt(receipt, current) {
     }
   }
   return { intact: changes.length === 0, changes };
+}
+
+function samePackageDigest(left, right) {
+  if (!left || !right) return false;
+  return String(left).trim().toLowerCase() === String(right).trim().toLowerCase();
 }
 
 function stampText(value) {

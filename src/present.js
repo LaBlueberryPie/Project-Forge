@@ -78,17 +78,6 @@ export function present(input) {
     }
   }
 
-  if (input.receipt && !isWellFormedReceipt(input.receipt)) {
-    return cantVerify(
-      release,
-      model,
-      input,
-      'The stored receipt could not be read, so this release cannot be verified.',
-      reports,
-      'unconfirmable',
-    );
-  }
-
   let receiptState = input.receipt ? 'intact' : 'none';
   let changes = [];
   // Always carry the attached package's own digest, even when it does not match
@@ -105,7 +94,7 @@ export function present(input) {
       if (sealed) currentPackageDigest = sealed;
     }
   }
-  if (input.receipt) {
+  if (input.receipt && isWellFormedReceipt(input.receipt)) {
     const compared = compareReceipt(input.receipt, {
       buildRaw: input.release?.buildRaw,
       reports,
@@ -118,6 +107,8 @@ export function present(input) {
         changes = [{ text: `The sealed evidence no longer verifies. The live check is: ${live.headline}` }];
       }
     }
+  } else if (input.receipt) {
+    receiptState = 'unconfirmable';
   }
 
   // A receipt sealed with a package digest stays bound to that package. If no
@@ -138,7 +129,7 @@ export function present(input) {
       release,
       reports,
       changes: [],
-      receipt: receiptCard(input.receipt),
+      receipt: isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
       history: historyCards(input.history),
       model,
       packageBinding: input.packageBinding || null,
@@ -161,7 +152,7 @@ export function present(input) {
       release,
       reports,
       changes,
-      receipt: input.receipt ? receiptCard(input.receipt) : null,
+      receipt: input.receipt && isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
       history: historyCards(input.history),
       model,
       packageBinding: input.packageBinding || null,
@@ -196,6 +187,19 @@ export function present(input) {
       packageBinding: input.packageBinding || null,
       note: null,
     });
+  }
+
+  // Unreadable receipt after package-specific finishes: a package mismatch / Can't
+  // verify must not be overwritten by the generic "receipt could not be read" line.
+  if (input.receipt && !isWellFormedReceipt(input.receipt)) {
+    return cantVerify(
+      release,
+      model,
+      input,
+      'The stored receipt could not be read, so this release cannot be verified.',
+      reports,
+      'unconfirmable',
+    );
   }
 
   if (receiptState === 'broken') {
@@ -240,7 +244,8 @@ export function present(input) {
       ? (packageNote
         ? `Seal a receipt to record the build, the report, the package digest, and the report’s last updated time. ${packageNote} The release gate blocks Done until that receipt exists and still matches.`
         : 'Seal a receipt to record the build, the report, the result, and the report’s last updated time. The release gate blocks Done until that receipt exists and still matches.')
-      : (packageNote || null),
+      // When package_bound already extended live.detail, do not repeat that sentence in note.
+      : (live.code === 'verified' ? null : (packageNote || null)),
   });
 }
 
@@ -327,6 +332,7 @@ function cantVerify(release, model, input, detail, reports = [], receiptState = 
     receipt: input.receipt && isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
     history: historyCards(input.history),
     model,
+    packageBinding: input.packageBinding || null,
     note: null,
   });
 }
