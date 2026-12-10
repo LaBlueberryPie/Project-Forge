@@ -76,14 +76,14 @@ Run these from the repository folder, with `JIRA_BASE_URL`, `JIRA_EMAIL` and `JI
 5. Move the release to Done: Jira refuses.
 6. For another take, go back to step 1.
 
-What the refusal says, verbatim from our test run (a comment added to the report, release already sealed once): “Release Receipt blocked this transition. Receipt broken: evidence changed since verification. The sealed receipt no longer matches the evidence. Seal a new receipt to record it again. RCPT-8 was updated at 2026-12-10T14:01:26.196+0530. When the receipt was sealed it had last been updated at 2026-12-10T13:23:30.011+0530.” (Ticket keys and times differ between sites and runs.)
+What the refusal says, verbatim from our test run (a comment added to the report, release already sealed once): “Release Receipt blocked this transition. Receipt broken: evidence changed since verification. The sealed receipt no longer matches the evidence. Seal a new receipt to record it again. RCPT-8 was updated at 2026-12-10 08:31:26.196 UTC. When the receipt was sealed it had last been updated at 2026-12-10 07:53:30.011 UTC.” (Ticket keys and times differ between sites and runs. Every time the panel and the gate show is in UTC, in this format.)
 
 ## What changed (panel wording)
 
 When a seal no longer matches the evidence, the panel adds a **What changed** section under the headline. Each line is one difference from the sealed receipt, for example:
 
 - `RR Test Result on RCPT-8 changed from Passed to Failed.`
-- `RCPT-8 was updated at <time>. When the receipt was sealed it had last been updated at <time>.`
+- `RCPT-8 was updated at 2026-12-10 08:31:26.196 UTC. When the receipt was sealed it had last been updated at 2026-12-10 07:53:30.011 UTC.`
 - `RCPT-2 was linked after the receipt was sealed.`
 - `RCPT-1 is no longer linked as Release evidence.`
 

@@ -109,6 +109,8 @@ export async function loadRollup(projectKey) {
   // Releases are checked a few at a time. One at a time took 20 to 30 seconds for eight releases.
   // The link types are the same for every release, so they are read once.
   const shared = { phrases: null };
+  // The app's own view of every listed release's links is one bulk read, started now, instead of one read per release.
+  shared.appLinks = readAppLinksBulk(issues.map((issue) => issue.key).filter(Boolean));
   const rows = await mapLimit(issues, ROLLUP_CONCURRENCY, (issue) => rollupRow(issue, fieldIndex, shared));
   return { projectKey, groups: groupRollup(rows), complete, error: null };
 }
@@ -118,12 +120,18 @@ const ROLLUP_CONCURRENCY = 6;
 /** One release row on the project page. Any failure is a Can't verify row for that release, never a green one and never a blank page. */
 async function rollupRow(issue, fieldIndex, shared) {
   try {
-    const found = await findHiddenLinks(issue, null, shared);
-    const planned = planFromIssue(issue, fieldIndex, found.refs);
     const draft = releaseInput({ issue, fieldIndex, reports: [] });
-    const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => readReport(ref, fieldIndex))) : [];
+    // These reads do not depend on each other, so they run together: the hidden-link search
+    // (change history and the app's own view), the stored receipt, and the reports the release itself shows.
+    const foundP = findHiddenLinks(issue, null, shared);
+    const storedP = issue.id ? readStored(issue.id) : Promise.resolve({ receipt: null, history: [], storageError: false });
+    const reportReads = createReportReads(fieldIndex);
+    if (draft.isRelease) reportReads.start(planFromIssue(issue, fieldIndex, []).items);
+    const found = await foundP;
+    const planned = planFromIssue(issue, fieldIndex, found.refs);
+    const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => reportReads.get(ref))) : [];
     const reports = reportsFromResponses(planned.items, responses, fieldIndex);
-    const stored = issue.id ? await readStored(issue.id) : { receipt: null, history: [], storageError: false };
+    const stored = await storedP;
     const presented = present(releaseInput({
       issue,
       fieldIndex,
@@ -178,6 +186,9 @@ async function findHiddenLinks(issue, accountId, shared = null) {
   const issueKey = issue?.key;
   if (!issueKey) return { refs: [], error: null };
   const refs = [];
+  // The app's own view does not depend on the change history, so it is read alongside it.
+  // Its result is only used when the history was read in full, as before.
+  const appLinksP = readAppLinks(issueKey, shared);
   const fromHistory = await readLinkHistory(issueKey, accountId, shared);
   if (!fromHistory.ok) {
     return {
@@ -186,7 +197,7 @@ async function findHiddenLinks(issue, accountId, shared = null) {
     };
   }
   for (const key of fromHistory.keys) refs.push({ key, via: "the release's change history" });
-  for (const key of await readAppLinks(issueKey)) refs.push({ key, via: "the app's own view of the release" });
+  for (const key of await appLinksP) refs.push({ key, via: "the app's own view of the release" });
   return { refs, error: null };
 }
 
@@ -224,16 +235,86 @@ async function readLinkHistory(issueKey, accountId, shared = null) {
   }
 }
 
+function evidenceLinkKeys(links) {
+  return (links || [])
+    .filter((link) => String(link.type?.name || '').toLowerCase() === LINK_TYPE_NAME.toLowerCase())
+    .map((link) => (link.outwardIssue || link.inwardIssue)?.key)
+    .filter(Boolean);
+}
+
+/**
+ * Report reads shared within one project-page request, so a report the release already shows is
+ * read once even though the full plan (with hidden links) is built later.
+ */
+function createReportReads(fieldIndex) {
+  const reads = new Map();
+  const keyOf = (ref) => (ref.unresolved ? 'unresolved' : String(ref.key || ref.id || ''));
+  const start = (refs) => {
+    for (const ref of refs || []) {
+      const key = keyOf(ref);
+      if (!reads.has(key)) {
+        const reading = readReport(ref, fieldIndex);
+        // A read started early is awaited later; mark it handled so a failure in between is not an unhandled rejection.
+        reading.catch(() => {});
+        reads.set(key, reading);
+      }
+    }
+  };
+  return {
+    start,
+    get(ref) {
+      start([ref]);
+      return reads.get(keyOf(ref));
+    },
+  };
+}
+
+const BULK_ISSUE_LIMIT = 100;
+
+/**
+ * Project page only. Reads the app's own view of the links on every listed release in as few
+ * calls as possible (POST /rest/api/3/issue/bulkfetch, as the app). Resolves to a Map of issue
+ * key -> link keys, or null when the bulk read cannot be trusted (a failed call, an issue Jira
+ * did not return, or errors). A null map makes each row fall back to its own single read, which
+ * is the same read as before, so nothing is lost and nothing is assumed.
+ */
+async function readAppLinksBulk(issueKeys) {
+  const wanted = [...new Set((issueKeys || []).filter(Boolean))];
+  if (wanted.length === 0) return new Map();
+  const byKey = new Map();
+  try {
+    for (let start = 0; start < wanted.length; start += BULK_ISSUE_LIMIT) {
+      const chunk = wanted.slice(start, start + BULK_ISSUE_LIMIT);
+      const response = await api.asApp().requestJira(route`/rest/api/3/issue/bulkfetch`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ issueIdsOrKeys: chunk, fields: ['issuelinks'] }),
+      });
+      if (!response.ok) return null;
+      const body = await response.json();
+      if ((body.issueErrors || []).length) return null;
+      for (const issue of body.issues || []) {
+        // An issue returned without its link list is not trusted; the row reads it on its own.
+        if (issue?.key && Array.isArray(issue.fields?.issuelinks)) byKey.set(issue.key, evidenceLinkKeys(issue.fields.issuelinks));
+      }
+    }
+  } catch {
+    return null;
+  }
+  return wanted.every((key) => byKey.has(key)) ? byKey : null;
+}
+
 /** Best effort. The app user may be allowed to browse more than the viewer. A failure adds nothing and blocks nothing. */
-async function readAppLinks(issueKey) {
+async function readAppLinks(issueKey, shared = null) {
+  if (shared?.appLinks) {
+    const bulk = await shared.appLinks;
+    if (bulk && bulk.has(issueKey)) return bulk.get(issueKey);
+  }
   try {
     const response = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=issuelinks`, { headers: JSON_HEADERS });
     if (!response.ok) return [];
     const body = await response.json();
-    return (body.fields?.issuelinks || [])
-      .filter((link) => String(link.type?.name || '').toLowerCase() === LINK_TYPE_NAME.toLowerCase())
-      .map((link) => (link.outwardIssue || link.inwardIssue)?.key)
-      .filter(Boolean);
+    return evidenceLinkKeys(body.fields?.issuelinks);
   } catch {
     return [];
   }

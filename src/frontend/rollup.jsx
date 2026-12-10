@@ -103,7 +103,7 @@ const RollupPage = () => {
                   </Text>
                   <Lozenge appearance={row.lozenge} maxWidth={180}>{row.lozengeText}</Lozenge>
                 </Inline>
-                <Text>{row.headline}</Text>
+                {row.headline && row.headline !== row.lozengeText ? <Text>{row.headline}</Text> : null}
                 {row.reason ? <Text>{row.reason}</Text> : null}
               </Stack>
             </Box>

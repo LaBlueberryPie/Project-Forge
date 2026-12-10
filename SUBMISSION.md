@@ -19,7 +19,7 @@ Release Receipt is an issue panel on the release ticket. It reads the ticket’s
 - A report the viewer cannot open (including one linked after setup in a project they cannot browse), or a field that is missing or ambiguous: **Can't verify**. That never turns green.
 - No report, a failed report, a blank build id, and reports that disagree each have their own not-verified headline.
 
-**Seal receipt** writes a fingerprint to Forge storage: the build, each report key, the result, the report’s last updated time, and who sealed it. Edit the report, relink it, or comment on it, and the panel says **Receipt broken: evidence changed since verification** and lists the difference. The seal is not a Jira field, so editing the issue cannot rewrite it.
+**Seal receipt** writes a fingerprint to Forge storage: the build, each report key, the result, the report’s last updated time, and who sealed it. Edit the report, relink it, or comment on it, and the panel says **Receipt broken: evidence changed since verification**. Under that headline a **What changed** section lists each difference from the sealed receipt: a changed result or build on a report, a new updated time, or a report linked or unlinked after the seal. The detail reads “The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.” The seal is in Forge storage, not a Jira field, so editing the issue cannot rewrite it.
 
 A workflow validator blocks the Jira transition into Done and Released unless the verdict is Verified and that receipt is still intact. The message is the same reason the panel shows. Issues that are not release tickets are allowed through.
 
@@ -50,24 +50,15 @@ The app checks the recorded build ids and result on the release and its reports,
 
 ## Challenges
 
-The first live run on a clean site worked for the three cases and for the gate’s block path, and it found the bugs that had to be fixed before the proof was honest.
-
-- `GET /rest/api/3/field` hides custom fields that are not on a screen yet. A re-run of the seed created duplicate fields. Lookup moved to `/rest/api/3/field/search`.
-- `GET /rest/api/3/screenscheme/{id}` returns 405. The working call is `GET /rest/api/3/screenscheme?id=`.
-- **RR Evidence Keys** is a paragraph field. Jira v3 returns it as an ADF document, and it rejects a plain string on write. The app was ignoring the hidden key, so a report the user could not see looked like “no linked report” instead of **Can't verify**. The seed writes ADF. The app reads the text nodes.
-- You cannot link an issue after it has been locked. The seed links the hidden report and writes its key, then applies the restriction.
-- The seeding account had no Set Issue Security permission. The seed checks that permission and, when it is missing, uses a locked second project instead of changing schemes it did not create.
-- Attaching the Forge validator needs the workflow search to expand transitions, the project’s workflow scheme read from `values[0]`, and the update validation body wrapped in `{ payload }`.
-- Jira hides links to issues you cannot read, and a first fix that relied on a hand-kept field (`RR Evidence Keys`) missed a report added later. The app now replays the release’s change history and was proved live: a hidden second report blocked Done, and unlinking it returned the previous verdict.
-- The first real browser view showed Jira’s loading skeleton forever on the panel and the project page. The UI Kit entries exported a component but never called `ForgeReconciler.render`, so nothing was ever sent to Jira. Every earlier check had gone through REST and the gate, which do not use the UI. The entries now render, a resolver error or a 25-second silence shows a visible error, and a headless check renders both surfaces through the real UI Kit reconciler.
-- Once the UI rendered, every backend call failed in production with `out_namespaceObject is not a constructor`: Forge’s webpack gives a `type: module` package the whole CommonJS export for a default import, so `new Resolver()` threw. Unit tests could not see it because they run the sources unbundled. A check that bundles with Forge’s webpack settings now reproduces it and guards the fix.
-- A workflow validator has no user session. `api.asUser()` threw, and every transition was blocked as **Can't verify**, including work that was not a release. The gate now uses offline impersonation of `event.user.accountId`.
+- **Paragraph fields are ADF.** **RR Evidence Keys** is a paragraph field, and Jira’s v3 API returns it as an ADF document (and rejects a plain string on write). Read as “no value”, that document hid a key someone had typed in. The app now reads the ADF text nodes, so a typed key is never silently dropped.
+- **Hidden links, and change-history replay.** Jira leaves links to issues you cannot read out of the issue’s link list, so a release could look clean while a hidden report was linked to it. Keeping the hidden keys in a hand-filled field missed a report linked later. The app now replays the release’s change history, read as the person checking, and also asks Jira for the links as the app. Any report found that way that the person cannot open makes the release **Can't verify**. Proved live: a hidden second report blocked Done, and unlinking it returned the previous verdict.
+- **A validator with no user session.** A workflow validator runs in the background, so `api.asUser()` has no session and threw; every transition was blocked as **Can't verify**, including work that was not a release. The gate now uses Forge offline impersonation of the account id on the transition event, so Jira applies the permissions of the person making the transition, and only theirs.
 
 ## Accomplishments
 
 Deployed to production on a clean Jira Cloud site. The seed’s own check matched all six headlines. The gate, attached by REST, blocked a different-build release, the same release once it was verified but not yet sealed, the release whose report could not be read, and a release that gained a second, hidden report after it was set up.
 
-The verdict, the receipt diff, the gate, and the rollup rule are unit tested. `npm test` is 52 passing tests. Nothing in the verdict is hardcoded to a site’s custom field ids.
+The verdict, the receipt diff, the gate, and the rollup rule are unit tested. Nothing in the verdict is hardcoded to a site’s custom field ids.
 
 ## What we learned
 
@@ -85,7 +76,7 @@ Follow this on a brand-new Jira Cloud site. About ten minutes. Nothing here need
 
 **You need:** a Jira Cloud site where you are a site admin, Node.js 22 or newer, and `git` (or a downloaded copy of this repository). The seed was run end to end on a second, fresh site (paid plan). It has not been tried on the Free plan.
 
-1. **Install the app.** Open `https://developer.atlassian.com/console/install/4bf32fe9-8a7d-48a2-990c-f607635a080b?signature=AYABeCH5%2FjJloLCoZ%2BuhSwEqFpIAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBIGvG8Ju66eNEjfXFp1hCGQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIPvphydeSurwu4iewIBEIA7Bp9QqCzX4vUOxH1WMTdjzlZHkL%2FGtoLfzINOT%2FkpYu8jHGGYXWZXKxReJSasbdylAOTNgIfGRgHlL8EAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF7%2FYwzhdhkGt%2Fze2L2e2MCAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMvCO5geVOoRlOi%2FbWAgEQgDuAkhQVi%2BYmT%2BidGobPz8O5UF%2FiUTvl35l1ZEC%2BH7lFuQtoHNphw9SrrM4G0w7DjNO6sOWcZK6v%2FXexggAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfeTz84xgm0C67rmz8o1Wz8AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwgMCWxaYP6NjUrUccCARCAOxiCMhPcv3gX0ZUd1Sz19vA%2By%2BwgeGBhwp4SungM1tbpqff1a%2FFOz7UfsUfCPSjOhaJgiatvoOXI3hdFAgAAAAAMAAAQAAAAAAAAAAAAAAAAAHZFWCf94056lJjl16WB%2Bbr%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADI6nGJ2EDXPlci2RgyNET31xnhYOX7prlbrgZ%2BpLLcKj9WIBG8lqzSISz2R0RvPj25YE3PxRq110%2F0QOFAWIKymDTM%3D&product=jira` while signed in as a site admin, choose your site, choose **Jira**, and accept the permissions (`read:jira-work` including acting as the user making a transition, `read:jira-user`, and `storage:app`). Do not install it twice: re-installing wipes the app’s sealed receipts. On our second site this install worked through this link.
+1. **Install the app.** Open the **Install link** at the top of this page while signed in as a site admin, choose your site, choose **Jira**, and accept the permissions (`read:jira-work` including acting as the user making a transition, `read:jira-user`, and `storage:app`). Do not install it twice: re-installing wipes the app’s sealed receipts. On our second site this install worked through this link.
 2. **Make a Jira API token.** Go to <https://id.atlassian.com/manage-profile/security/api-tokens>, create a token, and copy it. It is used only by the scripts on your machine, to create fictional demo tickets.
 3. **Get the seed script.** `git clone` this repository (or download its source) and `cd` into the folder that contains `scripts/seed.mjs`, `SUBMISSION.md` and `README.md`. There is no `npm install`.
 4. **Run the seed**, from that folder:
@@ -106,7 +97,7 @@ The seed creates a company-managed project **RCPT** (the workflow gate does not 
 - `Attached the gate on … to: Done.` (or `already on … Done`);
 - `ok` for the demo tickets.
 
-One line says `skip … shipping-release: the app answers "Can't verify"; this script reads as the same user and cannot see the hidden link.` That is expected. It is the hidden-report-added-later case, and `node scripts/prove-hidden.mjs` proves it with the gate (step 6).
+One line says `skip … shipping-release: the app answers "Can't verify"; this script reads as the same user and cannot see the hidden link.` That is expected. It is the hidden-report-added-later case, and `node scripts/prove-hidden.mjs` (below step 7) proves it with the gate.
 
 If it says the gate could not be attached, follow the printed clicks: **Settings → Work items → Workflows →** the RCPT workflow **→ Edit →** the transition into Done **→ Validators → Add validator → Release Receipt gate → Update → Publish**.
 
@@ -138,4 +129,3 @@ Leaving the 7b42 report linked when you add the a91f report shows **Not verified
 
 The project page **Release Receipt**, in project RCPT, lists the same tickets by fix version. `DEMO.md` is the shot list for the video. Full notes are in `README.md`.
 
-**Broken receipt on the panel:** under **Receipt broken: evidence changed since verification** the panel shows a **What changed** section. Each line is one difference from the sealed receipt: a changed result or build on a report, a new updated time, a report linked or unlinked after the seal. The detail reads “The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.”

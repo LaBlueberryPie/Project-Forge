@@ -60,3 +60,28 @@ test('history keeps the newest 20 seals', () => {
   assert.equal(entries.length, HISTORY_LIMIT);
   assert.equal(entries.at(-1).reports[0].updated, `t${HISTORY_LIMIT + 4}`);
 });
+
+test('the updated-time change is shown in the same UTC format as the sealed receipt, and the raw comparison is unchanged', () => {
+  const sealed = fingerprint([{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T13:23:30.011+0530' }]);
+  const compared = compareReceipt(sealed, {
+    buildRaw: 'a91f',
+    reports: [{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T14:01:26.196+0530' }],
+  });
+  assert.equal(compared.intact, false);
+  assert.deepEqual(compared.changes.map((change) => change.text), [
+    'RCPT-5 was updated at 2026-12-10 08:31:26.196 UTC. When the receipt was sealed it had last been updated at 2026-12-10 07:53:30.011 UTC.',
+  ]);
+
+  // The same instant written with another offset is still a different raw stamp, as before.
+  const sameInstant = compareReceipt(sealed, {
+    buildRaw: 'a91f',
+    reports: [{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T07:53:30.011+0000' }],
+  });
+  assert.equal(sameInstant.intact, false);
+
+  const missing = compareReceipt(fingerprint([{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed' }]), {
+    buildRaw: 'a91f',
+    reports: [{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T14:01:26.196+0530' }],
+  });
+  assert.match(missing.changes[0].text, /sealed it had last been updated at an unknown time\.$/);
+});

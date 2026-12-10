@@ -3,6 +3,7 @@ import {
   HISTORY_LIMIT,
   RESULT_FIELD_NAME,
   displayText,
+  formatStamp,
   normalizeBuild,
   normalizeResult,
 } from './model.js';
@@ -101,7 +102,8 @@ export function compareReceipt(receipt, current) {
     }
     if ((previous.updated || '') !== (now.updated || '')) {
       changes.push({
-        text: `${nowLabel} was updated at ${now.updated || 'an unknown time'}. When the receipt was sealed it had last been updated at ${previous.updated || 'an unknown time'}.`,
+        // The comparison above uses Jira's raw stamps; the text shows them in the panel's UTC format.
+        text: `${nowLabel} was updated at ${stampText(now.updated)}. When the receipt was sealed it had last been updated at ${stampText(previous.updated)}.`,
       });
     }
     if (previous.key && now.key && previous.key !== now.key) {
@@ -116,6 +118,10 @@ export function compareReceipt(receipt, current) {
     }
   }
   return { intact: changes.length === 0, changes };
+}
+
+function stampText(value) {
+  return value ? formatStamp(value) : 'an unknown time';
 }
 
 function show(value) {

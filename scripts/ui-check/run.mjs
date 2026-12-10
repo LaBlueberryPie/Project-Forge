@@ -85,7 +85,9 @@ const cases = [
   { name: "panel: can't verify", entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: hidden } }, expect: ["Can't verify", 'RCPH-1'] },
   { name: 'panel: resolver throws', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { error: 'Resolver exploded' } }, expect: ["Can't verify", 'could not load this release', 'Details: Resolver exploded', 'Check again'] },
   { name: 'panel: resolver never answers', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { hang: true } }, expect: ["Can't verify", 'No answer from the app after 25 seconds'] },
-  { name: 'project page: rollup', entry: 'src/frontend/rollup.jsx', fixture: { getRollup: { value: rollup } }, expect: ['Release Receipt', 'checkout-1.4.0', 'RCPT-7', 'Not verified: tests ran on a different build', "Can't verify", 'RCPH-1 is not visible to you', 'Hidden evidence cannot count as a pass'] },
+  { name: 'project page: rollup', entry: 'src/frontend/rollup.jsx', fixture: { getRollup: { value: rollup } }, expect: ['Release Receipt', 'checkout-1.4.0', 'RCPT-7', 'Not verified: tests ran on a different build', "Can't verify", 'RCPH-1 is not visible to you', 'Hidden evidence cannot count as a pass'],
+    // The Can't verify row has the lozenge only, not a second "Can't verify" headline line under it.
+    count: { "Can't verify": 1 } },
   { name: 'project page: resolver throws', entry: 'src/frontend/rollup.jsx', fixture: { getRollup: { error: 'Resolver exploded' } }, expect: ['Release tickets could not be read', 'Details: Resolver exploded'] },
 ];
 
@@ -146,6 +148,10 @@ try {
       || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error'))
       .map((e) => (e.params.exceptionDetails?.exception?.description || e.params.entry?.text || JSON.stringify(e.params.args || e.params)).slice(0, 400));
     const missing = item.expect.filter((needle) => !text.includes(needle));
+    for (const [needle, want] of Object.entries(item.count || {})) {
+      const got = text.split(needle).length - 1;
+      if (got !== want) missing.push(`${needle} x${want} (found ${got})`);
+    }
     const ok = missing.length === 0 && errors.length === 0 && rendered > 0 && !/Checking release evidence|Checking releases/.test(text);
     if (!ok) failed += 1;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${item.name} [${item.real ? 'reconcile messages to Jira' : 'ForgeReconciler.render calls'}: ${rendered}]: ${text.trim().slice(0, 220) || '(empty page)'}`);
