@@ -368,3 +368,51 @@ test('a malformed receipt is not treated as no receipt', () => {
   assert.equal(presented.headline, HEADLINES.cantVerify);
   expectNotGreen(assert, presented);
 });
+
+test('the broken-receipt gate flag leads with Receipt broken and the changed report, without repeats', () => {
+  const sealed = [report({ id: '201', key: 'RCPT-8', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T08:32:20.494+0000' })];
+  const fingerprint = buildFingerprint({
+    release: { id: '100', key: 'RCPT-15', buildRaw: 'a91f' },
+    reports: sealed,
+    verifier: { accountId: 'acct-1', displayName: 'Ada Lovelace' },
+    sealedAt: '2026-12-10T08:32:30.000Z',
+  });
+  const broken = present(releaseInput({
+    reports: [report({ id: '201', key: 'RCPT-8', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T10:33:16.783+0000' })],
+    receipt: fingerprint,
+  }));
+  assert.equal(broken.receiptState, 'broken');
+  const gate = gateDecision(broken);
+  assert.equal(gate.result, false);
+  assert.equal(
+    gate.errorMessage,
+    'Release Receipt blocked this transition. Receipt broken: RCPT-8 was updated at 2026-12-10 10:33:16.783 UTC (when sealed: 2026-12-10 08:32:20.494 UTC).',
+  );
+  // The panel keeps the full What changed sentence and gives the re-seal advice once.
+  assert.equal(
+    broken.changes[0].text,
+    'RCPT-8 was updated at 2026-12-10 10:33:16.783 UTC. When the receipt was sealed it had last been updated at 2026-12-10 08:32:20.494 UTC.',
+  );
+  assert.equal(broken.detail, 'The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.');
+  assert.equal(broken.note, null);
+});
+
+test('a broken receipt whose evidence no longer verifies names the live check in the gate flag', () => {
+  const sealed = [report({ id: '201', key: 'RCPT-8', buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-10T08:32:20.494+0000' })];
+  const fingerprint = buildFingerprint({
+    release: { id: '100', key: 'RCPT-15', buildRaw: 'a91f' },
+    reports: sealed,
+    verifier: { accountId: 'acct-1', displayName: 'Ada Lovelace' },
+    sealedAt: '2026-12-10T08:32:30.000Z',
+  });
+  const broken = present(releaseInput({
+    reports: [report({ id: '201', key: 'RCPT-8', buildRaw: 'a91f', resultRaw: 'Failed', updated: '2026-12-10T10:33:16.783+0000' })],
+    receipt: fingerprint,
+  }));
+  assert.equal(broken.receiptState, 'broken');
+  assert.equal(broken.canSeal, false);
+  const gate = gateDecision(broken);
+  assert.equal(gate.result, false);
+  assert.match(gate.errorMessage, /^Release Receipt blocked this transition\. Receipt broken: RR Test Result on RCPT-8 changed from Passed to Failed\. RCPT-8 was updated at /);
+  assert.match(gate.errorMessage, /\(when sealed: 2026-12-10 08:32:20\.494 UTC\)\.$/);
+});

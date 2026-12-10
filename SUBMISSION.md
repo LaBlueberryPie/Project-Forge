@@ -19,7 +19,7 @@ Release Receipt is an issue panel on the release ticket. It reads the ticket’s
 - A report the viewer cannot open (including one linked after setup in a project they cannot browse), or a field that is missing or ambiguous: **Can't verify**. That never turns green.
 - No report, a failed report, a blank build id, and reports that disagree each have their own not-verified headline.
 
-**Seal receipt** writes a fingerprint to Forge storage: the build, each report key, the result, the report’s last updated time, and who sealed it. Edit the report, relink it, or comment on it, and the panel says **Receipt broken: evidence changed since verification**. Under that headline a **What changed** section lists each difference from the sealed receipt: a changed result or build on a report, a new updated time, or a report linked or unlinked after the seal. The detail reads “The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.” The seal is in Forge storage, not a Jira field, so editing the issue cannot rewrite it.
+**Seal receipt** writes a fingerprint to Forge storage: the build, each report key, the result, the report’s last updated time, and who sealed it. Edit the report, relink it, or comment on it, and the panel says **Receipt broken: evidence changed since verification**. Under that headline a **What changed** section lists each difference from the sealed receipt: a changed result or build on a report, a new updated time, or a report linked or unlinked after the seal. The detail reads “The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.” The seal is in Forge storage, not a Jira field, so editing the issue cannot rewrite it.
 
 A workflow validator blocks the Jira transition into Done and Released unless the verdict is Verified and that receipt is still intact. The message is the same reason the panel shows. Issues that are not release tickets are allowed through.
 
@@ -118,6 +118,8 @@ The **matching build is verified but still refused** because nobody has sealed i
    3. Move it back to To Do. Open its report (`rr-id-report-payments`), change **RR Test Result** from Passed to Failed, save.
    4. Back on the release, click **Check again**. The panel says **Receipt broken: evidence changed since verification**.
    5. Move it to Done. Jira refuses, with the same reason.
+
+We tested the gate on the second site as a normal Jira user who is not an app contributor: in the browser, that user sealed a new receipt on the payments release and Done was allowed; after a comment on its report, the panel said **Receipt broken** and Done was refused. Through REST, that user got the same refusals as the site admin on all eight demo releases (different build, no linked report, tests failed, no build identifier, reports disagree, Can't verify for both hidden reports, and receipt broken), and a non-release report ticket passed through to Done.
 
 7. **Reset and repeat (optional).** To repeat the seal, Done, tamper and blocked sequence exactly as the video does, follow "Repeating the take" in `DEMO.md`. `node scripts/demo-reset.mjs` with the same three variables puts the demo back to its starting state. It deletes nothing, and it works on a second site too.
 

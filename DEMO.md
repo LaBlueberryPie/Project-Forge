@@ -76,7 +76,7 @@ Run these from the repository folder, with `JIRA_BASE_URL`, `JIRA_EMAIL` and `JI
 5. Move the release to Done: Jira refuses.
 6. For another take, go back to step 1.
 
-What the refusal says, verbatim from our test run (a comment added to the report, release already sealed once): “Release Receipt blocked this transition. Receipt broken: evidence changed since verification. The sealed receipt no longer matches the evidence. Seal a new receipt to record it again. RCPT-8 was updated at 2026-12-10 08:31:26.196 UTC. When the receipt was sealed it had last been updated at 2026-12-10 07:53:30.011 UTC.” (Ticket keys and times differ between sites and runs. Every time the panel and the gate show is in UTC, in this format.)
+What the refusal says, verbatim from our test run on the second site (a comment added to the report, release already sealed once), as of version 2.13.0: “Release Receipt blocked this transition. Receipt broken: RCPT-8 was updated at 2026-12-10 10:33:16.783 UTC (when sealed: 2026-12-10 08:32:20.494 UTC).” (Ticket keys and times differ between sites and runs. Every time the panel and the gate show is in UTC, in this format.)
 
 ## What changed (panel wording)
 
@@ -87,4 +87,4 @@ When a seal no longer matches the evidence, the panel adds a **What changed** se
 - `RCPT-2 was linked after the receipt was sealed.`
 - `RCPT-1 is no longer linked as Release evidence.`
 
-The detail under **Receipt broken** says “The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.” A Done attempt is refused with the same reason.
+The detail under **Receipt broken** says “The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.” The Done refusal in Jira’s flag is shorter: it starts with “Receipt broken:” and then lists the lines from **What changed**, with the updated-time line shortened to “RCPT-8 was updated at … (when sealed: …).”

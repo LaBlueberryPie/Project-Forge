@@ -90,7 +90,7 @@ export function present(input) {
       isRelease: true,
       headline: HEADLINES.receiptBroken,
       detail: canSeal
-        ? 'The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.'
+        ? 'The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.'
         : `The sealed receipt no longer matches the evidence. The live check is: ${live.headline}`,
       liveCode: live.code,
       receiptState,
@@ -101,7 +101,7 @@ export function present(input) {
       receipt: receiptCard(input.receipt),
       history: historyCards(input.history),
       model,
-      note: canSeal ? 'Seal a new receipt if you accept the evidence as it stands now.' : null,
+      note: null,
     });
   }
 
@@ -140,11 +140,35 @@ export function gateDecision(presented) {
       errorMessage: 'Release Receipt blocked this transition. The evidence matches this build, but no receipt has been sealed. Open the issue and seal the receipt, then try again.',
     };
   }
+  if (presented.receiptState === 'broken') {
+    // The flag is small, so lead with "Receipt broken" and the differences from the seal. The panel
+    // headline's "evidence changed since verification", the repeated detail and the re-seal advice
+    // are left out here; the differences name the changed report and both times.
+    const changes = (presented.changes || []).map((change) => shortChangeText(change.text)).filter(Boolean);
+    const reason = changes.length ? changes.join(' ') : withStop(presented.detail);
+    return capped(`Release Receipt blocked this transition. Receipt broken: ${reason}`);
+  }
   const bits = [presented.headline, presented.detail, ...(presented.changes || []).map((change) => change.text)];
   const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
-  let errorMessage = `Release Receipt blocked this transition. ${sentences.join(' ')}`;
+  return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
+}
+
+function capped(errorMessage) {
   if (errorMessage.length > 700) errorMessage = `${errorMessage.slice(0, 697)}...`;
   return { result: false, errorMessage };
+}
+
+function withStop(text) {
+  const value = String(text || '').trim();
+  return !value || /[.!?]$/.test(value) ? value : `${value}.`;
+}
+
+/** The updated-time difference, shortened for the gate flag. The panel's What changed keeps the full sentence. */
+function shortChangeText(text) {
+  const value = String(text || '').trim();
+  const updated = value.match(/^(.+?) was updated at (.+?)\. When the receipt was sealed it had last been updated at (.+?)\.$/);
+  if (updated) return `${updated[1]} was updated at ${updated[2]} (when sealed: ${updated[3]}).`;
+  return value;
 }
 
 function cantVerify(release, model, input, detail, reports = [], receiptState = 'none') {
