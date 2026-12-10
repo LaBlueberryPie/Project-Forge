@@ -1,7 +1,8 @@
 # Package-binding demo addition (branch `package-binding`)
 
 Use only after `PACKAGE_BINDING_READY` is true and `demo-qa.sigstore.json` is
-the real GitHub-signed QA attestation for package A.
+the real GitHub-signed QA attestation for package A (imported via
+`src/trust/demo-qa.js` so webpack inlines it).
 
 ## Setup on a clean Jira site
 
@@ -13,10 +14,11 @@ the real GitHub-signed QA attestation for package A.
    - `demo/packages/package-a.zip` → `rr-ship.zip` (should pass package bind)
    - `demo/packages/package-b.zip` → `rr-ship.zip` (should block)
 5. Do **not** paste hashes. The app hashes the attachment itself.
-6. The QA attestation is bundled in the app (`src/trust/demo-qa.sigstore.json`),
-   so the judge does not attach it and does not wire CI.
+6. The QA attestation is bundled in the app (`src/trust/demo-qa.sigstore.json`,
+   bundled via createRequire so Forge never reads it from disk), so the judge does not attach it
+   and does not wire CI.
 
-## Three outcomes
+## Three outcomes (before sealing)
 
 | Attachment | Jira reports | Result |
 |---|---|---|
@@ -24,12 +26,29 @@ the real GitHub-signed QA attestation for package A.
 | `package-b` as `rr-ship.zip` | unchanged green | **Not verified: signed QA evidence belongs to a different package**. Gate blocks. |
 | no `rr-ship.zip`, or untrusted/missing attestation | green | Without package: existing behaviour. With package but bad evidence: **Can't verify**. |
 
+## Sealed A → B → A (the demo judges should replay)
+
+This is the sharper story: the signed QA evidence is still valid, but it belongs
+to the wrong package.
+
+1. Attach **package A** as `rr-ship.zip`. Panel shows **Verified**. Seal the receipt.
+2. Transition to Done → allowed.
+3. Remove A. Attach **package B** as `rr-ship.zip` (same commit, different build settings).
+4. Panel and gate show **Not verified: signed QA evidence belongs to a different package**.
+   What changed includes a line like:
+   `The package attached now, sha256:…, is not the package the receipt was sealed with, sha256:….`
+   Done is blocked. This is **not** “Receipt broken: digest is no longer present”.
+5. Swap **A** back in as `rr-ship.zip`. Panel returns to **Verified**, seal intact, Done allowed.
+6. If after sealing you attach a package but the attestation is missing or untrusted,
+   the panel and gate say **Can't verify**.
+
 ## Script lines (for the video)
 
 > Same commit. Same Jira ticket. Same green report. Two packages.
 > Package A is the one QA signed. Package B was built with different settings.
 > Release Receipt hashes the file on the ticket and checks it against the
-> GitHub-signed QA attestation. B is blocked. A goes through.
+> GitHub-signed QA attestation. Seal on A. Swap in B — blocked: evidence is
+> still valid, but for a different package. Swap A back — Verified, Done goes through.
 
 ## Claims that change (only if this ships)
 

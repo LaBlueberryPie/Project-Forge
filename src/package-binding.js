@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { HEADLINES } from './model.js';
 import {
   ATTESTATION_ATTACHMENT_NAMES,
@@ -12,14 +9,15 @@ import {
   SLSA_PROVENANCE_TYPE,
   signerPolicy,
 } from './trust/policy.js';
+import DEMO_QA_ATTESTATION from './trust/demo-qa.js';
 
+// createRequire + static relative require: webpack inlines the JSON into the
+// Forge bundle (no runtime readFileSync / baked import.meta.url path).
 const require = createRequire(import.meta.url);
+const TRUSTED_ROOT = require('./trust/trusted_root.json');
 const { Verifier, toSignedEntity, toTrustMaterial } = require('@sigstore/verify');
 const { bundleFromJSON } = require('@sigstore/bundle');
 const { TrustedRoot } = require('@sigstore/protobuf-specs');
-
-const trustDir = dirname(fileURLToPath(import.meta.url));
-const TRUSTED_ROOT = JSON.parse(readFileSync(join(trustDir, 'trust', 'trusted_root.json'), 'utf8'));
 
 let verifierSingleton = null;
 
@@ -56,11 +54,20 @@ export function packageBindingRequested(attachments) {
 }
 
 /**
+ * Digest of the attached package bytes, whether or not the attestation matched.
+ * Used when comparing a sealed receipt to the package on the ticket now.
+ */
+export function packageDigestFromResult(result) {
+  if (!result) return null;
+  return result.digest || result.packageDigest || null;
+}
+
+/**
  * Verify that a Sigstore bundle is a GitHub-signed QA (test-result) attestation
  * for the exact bytes of the package about to ship.
  *
  * Returns { ok: true, digest, predicate, subjectName } or
- * { ok: false, code, detail } where code is one of:
+ * { ok: false, code, detail, digest? } where code is one of:
  *   missing_attestation | not_ready | untrusted | wrong_predicate |
  *   qa_failed | digest_mismatch | invalid
  */
@@ -68,10 +75,12 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
   if (packageBytes == null) {
     return { ok: false, code: 'invalid', detail: 'No package bytes were provided to verify.' };
   }
+  const digest = sha256Hex(packageBytes);
   if (!bundle) {
     return {
       ok: false,
       code: 'missing_attestation',
+      digest,
       detail: 'No signed QA attestation was found for this package. Attach rr-qa.sigstore.json, or ship the demo attestation with the app.',
     };
   }
@@ -79,11 +88,11 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
     return {
       ok: false,
       code: 'not_ready',
+      digest,
       detail: "Can't verify. Package binding is not configured with a trusted GitHub Actions signer yet.",
     };
   }
 
-  const digest = sha256Hex(packageBytes);
   let entity;
   let statement;
   try {
@@ -94,6 +103,7 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
     return {
       ok: false,
       code: 'invalid',
+      digest,
       detail: `The attestation bundle could not be read (${error?.message || 'invalid JSON'}).`,
     };
   }
@@ -101,10 +111,10 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
   try {
     getVerifier().verify(entity, policy);
   } catch (error) {
-    const code = error?.code === 'UNTRUSTED_SIGNER_ERROR' ? 'untrusted' : 'untrusted';
     return {
       ok: false,
-      code,
+      code: 'untrusted',
+      digest,
       detail: `The attestation is not trusted as a GitHub Actions signature for the expected workflow (${error?.code || error?.message || 'verification failed'}).`,
     };
   }
@@ -118,13 +128,14 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
  */
 export function evaluateStatement(statement, packageDigestHex) {
   if (!statement || typeof statement !== 'object') {
-    return { ok: false, code: 'invalid', detail: 'The attestation statement is missing.' };
+    return { ok: false, code: 'invalid', detail: 'The attestation statement is missing.', digest: packageDigestHex };
   }
   const predicateType = statement.predicateType || statement.predicate_type;
   if (predicateType === SLSA_PROVENANCE_TYPE || (predicateType && predicateType.includes('provenance') && predicateType !== QA_PREDICATE_TYPE)) {
     return {
       ok: false,
       code: 'wrong_predicate',
+      digest: packageDigestHex,
       detail: 'This attestation is build provenance, not signed QA evidence that the package passed tests.',
     };
   }
@@ -132,6 +143,7 @@ export function evaluateStatement(statement, packageDigestHex) {
     return {
       ok: false,
       code: 'wrong_predicate',
+      digest: packageDigestHex,
       detail: `Expected QA predicate ${QA_PREDICATE_TYPE}, got ${predicateType || 'none'}.`,
     };
   }
@@ -141,6 +153,7 @@ export function evaluateStatement(statement, packageDigestHex) {
     return {
       ok: false,
       code: 'qa_failed',
+      digest: packageDigestHex,
       detail: `The signed QA attestation does not say the package passed (result=${predicate.result || 'missing'}).`,
     };
   }
@@ -152,6 +165,7 @@ export function evaluateStatement(statement, packageDigestHex) {
       ok: false,
       code: 'digest_mismatch',
       detail: 'The signed QA evidence belongs to a different package. The attestation is still valid, but its subject digest does not match the bytes about to ship.',
+      digest: packageDigestHex,
       packageDigest: packageDigestHex,
       attestedDigests: attested,
     };
@@ -203,10 +217,10 @@ export function packageBindingVerdict(result) {
 
 /** Load the optional bundled demo attestation (present only after Jonathon's push). */
 export function loadBundledDemoAttestation() {
-  try {
-    const path = join(trustDir, 'trust', 'demo-qa.sigstore.json');
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return null;
-  }
+  return DEMO_QA_ATTESTATION || null;
+}
+
+/** Exposed for bundle-proof scripts: the inlined trusted root object. */
+export function trustedRoot() {
+  return TRUSTED_ROOT;
 }

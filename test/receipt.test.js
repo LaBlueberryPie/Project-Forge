@@ -85,3 +85,27 @@ test('the updated-time change is shown in the same UTC format as the sealed rece
   });
   assert.match(missing.changes[0].text, /sealed it had last been updated at an unknown time\.$/);
 });
+
+test('package digest mismatch names both digests; missing digest says no longer present', () => {
+  const sealed = buildFingerprint({
+    release: { id: '100', key: 'RCPT-1', buildRaw: 'a91f' },
+    reports: [{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed', updated: 't1' }],
+    verifier: { accountId: 'acct-1', displayName: 'Ada Lovelace' },
+    sealedAt: '2026-12-09T12:05:00.000Z',
+    packageDigest: 'aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999',
+  });
+  const swapped = compareReceipt(sealed, {
+    buildRaw: 'a91f',
+    reports: [{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed', updated: 't1' }],
+    packageDigest: 'bbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa',
+  });
+  assert.equal(swapped.intact, false);
+  assert.match(swapped.changes[0].text, /The package attached now, sha256:bbbbccccdddd…, is not the package the receipt was sealed with, sha256:aaaabbbbcccc…/);
+
+  const missing = compareReceipt(sealed, {
+    buildRaw: 'a91f',
+    reports: [{ id: '201', key: 'RCPT-5', buildRaw: 'a91f', resultRaw: 'Passed', updated: 't1' }],
+    packageDigest: null,
+  });
+  assert.match(missing.changes[0].text, /is no longer present on the release/);
+});

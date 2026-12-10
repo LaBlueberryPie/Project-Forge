@@ -79,7 +79,7 @@ export function compareReceipt(receipt, current) {
     if (nowDigest !== receipt.packageDigest) {
       changes.push({
         text: nowDigest
-          ? `Package digest changed from sha256:${receipt.packageDigest.slice(0, 12)}… to sha256:${nowDigest.slice(0, 12)}….`
+          ? `The package attached now, sha256:${nowDigest.slice(0, 12)}…, is not the package the receipt was sealed with, sha256:${receipt.packageDigest.slice(0, 12)}….`
           : `Package digest sha256:${receipt.packageDigest.slice(0, 12)}… is no longer present on the release.`,
       });
     }

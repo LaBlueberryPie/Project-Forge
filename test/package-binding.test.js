@@ -13,6 +13,7 @@ import {
   verifyPackageQa,
 } from '../src/package-binding.js';
 import { present, gateDecision } from '../src/present.js';
+import { buildFingerprint } from '../src/receipt.js';
 import { HEADLINES } from '../src/model.js';
 import { QA_PREDICATE_TYPE, SLSA_PROVENANCE_TYPE } from '../src/trust/policy.js';
 import { releaseInput, report, expectNotGreen } from './helpers.js';
@@ -211,3 +212,90 @@ function rootDir() {
 function awaitImportVerify() { return require('@sigstore/verify'); }
 function awaitImportBundle() { return require('@sigstore/bundle'); }
 function awaitImportSpecs() { return require('@sigstore/protobuf-specs'); }
+
+
+test('sealed A → B shows different-package (not receipt-broken missing digest); A back is Verified', () => {
+  const digestA = sha256Hex(Buffer.from('package-a'));
+  const digestB = sha256Hex(Buffer.from('package-b'));
+  const reports = [report({ buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-09T12:00:00.000+0000' })];
+  const sealed = buildFingerprint({
+    release: { id: '100', key: 'RCPT-1', buildRaw: 'a91f' },
+    reports,
+    verifier: { accountId: 'acct-1', displayName: 'Ada' },
+    sealedAt: '2026-12-09T12:05:00.000Z',
+    packageDigest: digestA,
+  });
+
+  // B attached: signed QA still valid, wrong package.
+  const withB = present(releaseInput({
+    reports,
+    receipt: sealed,
+    packageBinding: {
+      requested: true,
+      result: {
+        ok: false,
+        code: 'digest_mismatch',
+        detail: 'The signed QA evidence belongs to a different package. The attestation is still valid, but its subject digest does not match the bytes about to ship.',
+        digest: digestB,
+        packageDigest: digestB,
+        attestedDigests: [digestA],
+      },
+    },
+  }));
+  assert.equal(withB.headline, HEADLINES.packageMismatch);
+  assert.notEqual(withB.headline, HEADLINES.receiptBroken);
+  assert.match(withB.detail, /different package/i);
+  assert.ok(withB.changes.some((change) => /package attached now/i.test(change.text) && /not the package the receipt was sealed with/i.test(change.text)));
+  assert.ok(withB.changes.some((change) => change.text.includes(digestB.slice(0, 12)) && change.text.includes(digestA.slice(0, 12))));
+  assert.equal(withB.canSeal, false);
+  expectNotGreen(assert, withB);
+  const gateB = gateDecision(withB);
+  assert.equal(gateB.result, false);
+  assert.match(gateB.errorMessage, /different package/i);
+  assert.doesNotMatch(gateB.errorMessage, /no longer present/i);
+  assert.doesNotMatch(gateB.errorMessage, /Receipt broken/i);
+
+  // A back: Verified, seal intact, Done allowed.
+  const withA = present(releaseInput({
+    reports,
+    receipt: sealed,
+    packageBinding: {
+      requested: true,
+      result: { ok: true, digest: digestA, predicate: { result: 'PASSED' }, subjectName: 'rr-ship.zip' },
+    },
+  }));
+  assert.equal(withA.headline, HEADLINES.verified);
+  assert.equal(withA.receiptState, 'intact');
+  assert.equal(withA.canSeal, false);
+  assert.equal(gateDecision(withA).result, true);
+});
+
+test('sealed then missing or untrusted package evidence is Can\'t verify (panel and gate)', () => {
+  const digestA = sha256Hex(Buffer.from('package-a'));
+  const reports = [report({ buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-09T12:00:00.000+0000' })];
+  const sealed = buildFingerprint({
+    release: { id: '100', key: 'RCPT-1', buildRaw: 'a91f' },
+    reports,
+    verifier: { accountId: 'acct-1', displayName: 'Ada' },
+    sealedAt: '2026-12-09T12:05:00.000Z',
+    packageDigest: digestA,
+  });
+
+  for (const result of [
+    { ok: false, code: 'missing_attestation', digest: digestA, detail: 'No signed QA attestation was found for this package.' },
+    { ok: false, code: 'untrusted', digest: digestA, detail: 'The attestation is not trusted as a GitHub Actions signature for the expected workflow.' },
+    { ok: false, code: 'not_ready', digest: digestA, detail: "Can't verify. Package binding is not configured with a trusted GitHub Actions signer yet." },
+  ]) {
+    const presented = present(releaseInput({
+      reports,
+      receipt: sealed,
+      packageBinding: { requested: true, result },
+    }));
+    assert.equal(presented.headline, HEADLINES.cantVerify, result.code);
+    assert.notEqual(presented.headline, HEADLINES.receiptBroken, result.code);
+    expectNotGreen(assert, presented);
+    const gate = gateDecision(presented);
+    assert.equal(gate.result, false, result.code);
+    assert.match(gate.errorMessage, /Can'?t verify/i, result.code);
+  }
+});

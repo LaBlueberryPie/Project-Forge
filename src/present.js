@@ -2,7 +2,7 @@ import { HEADLINES, displayText, formatStamp, normalizeBuild } from './model.js'
 import { classifyReport, decideLive } from './verdict.js';
 import { compareReceipt, isWellFormedReceipt } from './receipt.js';
 import { agree, joinNames } from './grammar.js';
-import { packageBindingVerdict } from './package-binding.js';
+import { packageBindingVerdict, packageDigestFromResult } from './package-binding.js';
 
 /**
  * Turn a release, the reports the current user could (or could not) read, and
@@ -91,13 +91,16 @@ export function present(input) {
 
   let receiptState = input.receipt ? 'intact' : 'none';
   let changes = [];
+  // Always carry the attached package's own digest, even when it does not match
+  // the attestation — otherwise a sealed A → attach B looks like "digest missing".
+  const currentPackageDigest = input.packageBinding?.requested
+    ? packageDigestFromResult(input.packageBinding?.result)
+    : null;
   if (input.receipt) {
     const compared = compareReceipt(input.receipt, {
       buildRaw: input.release?.buildRaw,
       reports,
-      packageDigest: input.packageBinding?.requested
-        ? (input.packageBinding?.result?.ok ? input.packageBinding.result.digest : null)
-        : null,
+      packageDigest: currentPackageDigest,
     });
     if (!compared.intact || live.code !== 'verified') {
       receiptState = 'broken';
@@ -106,6 +109,50 @@ export function present(input) {
         changes = [{ text: `The sealed evidence no longer verifies. The live check is: ${live.headline}` }];
       }
     }
+  }
+
+  // Package-binding failures are a sharper story than generic "receipt broken":
+  // the signed QA evidence may still be valid, but it belongs to another package,
+  // or the evidence is missing/untrusted (Can't verify).
+  if (live.code === 'package_mismatch') {
+    return finish({
+      isRelease: true,
+      headline: HEADLINES.packageMismatch,
+      detail: live.detail,
+      liveCode: 'package_mismatch',
+      receiptState: input.receipt ? 'broken' : 'none',
+      canSeal: false,
+      release,
+      reports,
+      changes,
+      receipt: input.receipt ? receiptCard(input.receipt) : null,
+      history: historyCards(input.history),
+      model,
+      packageBinding: input.packageBinding || null,
+      note: null,
+    });
+  }
+  if (
+    live.code === 'cant_verify'
+    && input.packageBinding?.requested
+    && !input.packageBinding?.result?.ok
+  ) {
+    return finish({
+      isRelease: true,
+      headline: HEADLINES.cantVerify,
+      detail: live.detail,
+      liveCode: 'cant_verify',
+      receiptState: input.receipt ? (receiptState === 'broken' ? 'broken' : 'unconfirmable') : 'none',
+      canSeal: false,
+      release,
+      reports,
+      changes,
+      receipt: input.receipt && isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
+      history: historyCards(input.history),
+      model,
+      packageBinding: input.packageBinding || null,
+      note: null,
+    });
   }
 
   if (receiptState === 'broken') {
@@ -168,6 +215,21 @@ export function gateDecision(presented) {
       result: false,
       errorMessage: 'Release Receipt blocked this transition. The evidence matches this build, but no receipt has been sealed. Open the issue and seal the receipt, then try again.',
     };
+  }
+  // Wrong package (sealed or not): keep the different-package story, not "Receipt broken".
+  if (presented.liveCode === 'package_mismatch' || presented.headline === HEADLINES.packageMismatch) {
+    const bits = [presented.headline, presented.detail, ...(presented.changes || []).map((change) => change.text)];
+    const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
+    return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
+  }
+  // Missing/untrusted package evidence after sealing (or before): Can't verify.
+  if (
+    presented.headline === HEADLINES.cantVerify
+    && presented.packageBinding?.requested
+  ) {
+    const bits = [presented.headline, presented.detail];
+    const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
+    return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
   }
   if (presented.receiptState === 'broken') {
     // The flag is small, so lead with "Receipt broken" and the differences from the seal. The panel
