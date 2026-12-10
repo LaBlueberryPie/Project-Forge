@@ -128,7 +128,7 @@ The **matching build is verified but still refused** because nobody has sealed i
    4. Back on the release, click **Check again**. The panel says **Receipt broken: evidence changed since verification**.
    5. Move it to Done. Jira refuses, with the same reason.
 
-7. **Reset and repeat (optional).** `node scripts/demo-reset.mjs` with the same three variables puts the demo back to its starting state. It deletes nothing, and it works on a second site too.
+7. **Reset and repeat (optional).** To repeat the seal, Done, tamper and blocked sequence exactly as the video does, follow "Repeating the take" in `DEMO.md`. `node scripts/demo-reset.mjs` with the same three variables puts the demo back to its starting state. It deletes nothing, and it works on a second site too.
 
 **Hidden report added later, as a script:** `node scripts/prove-hidden.mjs` links and unlinks a report in the locked project on the shipping release and prints the gate’s answer each time: blocked, then back to “no receipt has been sealed”, then blocked again. It leaves the link in place.
 
@@ -137,3 +137,5 @@ Leaving the 7b42 report linked when you add the a91f report shows **Not verified
 **If the gate says it can’t verify who you are:** the gate acts as the person making the transition. That needs the app to have been installed through the install link by a site admin, with the permissions above accepted.
 
 The project page **Release Receipt**, in project RCPT, lists the same tickets by fix version. `DEMO.md` is the shot list for the video. Full notes are in `README.md`.
+
+**Broken receipt on the panel:** under **Receipt broken: evidence changed since verification** the panel shows a **What changed** section. Each line is one difference from the sealed receipt: a changed result or build on a report, a new updated time, a report linked or unlinked after the seal. The detail reads “The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.”

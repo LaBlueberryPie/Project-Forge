@@ -1,4 +1,5 @@
 import { HEADLINES, normalizeBuild, normalizeResult } from './model.js';
+import { agree, joinNames } from './grammar.js';
 
 /**
  * A release is verified only when every linked report was readable, names this
@@ -46,11 +47,12 @@ export function decideLive({ releaseBuildRaw, reports, evidenceIndexOk }) {
 
   let result;
   if (all('pass_match')) {
-    const names = reports.map((report) => report.key || report.id).join(', ');
+    const names = joinNames(reports.map((report) => report.key || report.id));
     result = {
       code: 'verified',
+      // "Every linked test report" is singular in English. With several reports it says "All".
+      detail: `${agree(reports.length, 'Every linked test report covers', 'All linked test reports cover')} ${buildLabel} and passed (${names}).`,
       headline: HEADLINES.verified,
-      detail: `Every linked test report covers ${buildLabel} and passed (${names}).`,
       tone: 'success',
     };
   } else if (kinds.every((kind) => kind === 'pass_other' || kind === 'fail_other')) {
@@ -64,11 +66,11 @@ export function decideLive({ releaseBuildRaw, reports, evidenceIndexOk }) {
       tone: 'danger',
     };
   } else if (all('fail_match')) {
-    const names = reports.map((report) => report.key || report.id).join(', ');
+    const names = joinNames(reports.map((report) => report.key || report.id));
     result = {
       code: 'failed',
       headline: HEADLINES.failed,
-      detail: `${names} cover ${buildLabel} and failed.`,
+      detail: `${names} ${agree(reports.length, 'covers', 'cover')} ${buildLabel} and failed.`,
       tone: 'danger',
     };
   } else {

@@ -1,6 +1,7 @@
 import { HEADLINES, displayText, formatStamp, normalizeBuild } from './model.js';
 import { classifyReport, decideLive } from './verdict.js';
 import { compareReceipt, isWellFormedReceipt } from './receipt.js';
+import { agree, joinNames } from './grammar.js';
 
 /**
  * Turn a release, the reports the current user could (or could not) read, and
@@ -89,7 +90,7 @@ export function present(input) {
       isRelease: true,
       headline: HEADLINES.receiptBroken,
       detail: canSeal
-        ? 'The sealed receipt no longer matches the evidence. The reports would pass again only after a new receipt is sealed.'
+        ? 'The sealed receipt no longer matches the evidence. Seal a new receipt to record it again.'
         : `The sealed receipt no longer matches the evidence. The live check is: ${live.headline}`,
       liveCode: live.code,
       receiptState,
@@ -237,12 +238,13 @@ function unreadableDetail(reports) {
   const incomplete = reports.filter((report) => report.klass === 'ambiguous');
   const parts = [];
   if (hidden.length) {
-    const names = hidden.map((report) => `${report.key || 'a linked report'}${report.via && report.via !== 'RR Evidence Keys' ? ` (found in ${report.via})` : ''}`).join(', ');
-    parts.push(`${names} is not visible to you, or the link could not be resolved. Hidden evidence cannot count as a pass.`);
+    const names = joinNames(hidden.map((report) => `${report.key || 'a linked report'}${report.via && report.via !== 'RR Evidence Keys' ? ` (found in ${report.via})` : ''}`));
+    const one = hidden.length === 1;
+    parts.push(`${names} ${one ? 'is' : 'are'} not visible to you, or the ${one ? 'link' : 'links'} could not be resolved. Hidden evidence cannot count as a pass.`);
   }
   if (incomplete.length) {
-    const names = incomplete.map((report) => report.key || 'a linked report').join(', ');
-    parts.push(`${names} is missing RR Build ID or a Passed/Failed RR Test Result.`);
+    const names = joinNames(incomplete.map((report) => report.key || 'a linked report'));
+    parts.push(`${names} ${agree(incomplete.length, 'is', 'are')} missing RR Build ID or a Passed/Failed RR Test Result.`);
   }
   return parts.join(' ');
 }
