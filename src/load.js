@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { historyStorageKey, LINK_TYPE_NAME, receiptStorageKey, ROLLUP_LIMIT } from './model.js';
+import { HEADLINES, historyStorageKey, LINK_TYPE_NAME, receiptStorageKey, ROLLUP_LIMIT } from './model.js';
 import { resolveFields } from './evidence.js';
 import {
   issueFieldIds,
@@ -11,7 +11,7 @@ import {
 import { present } from './present.js';
 import { appendHistory, buildFingerprint } from './receipt.js';
 import { evidenceKeysFromHistory, evidencePhrases } from './history.js';
-import { groupRollup } from './rollup.js';
+import { groupRollup, mapLimit, shortReason } from './rollup.js';
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
@@ -106,9 +106,19 @@ export async function loadRollup(projectKey) {
   const body = await response.json();
   const issues = body.issues || [];
   const complete = body.isLast !== false && !body.nextPageToken;
-  const rows = [];
-  for (const issue of issues) {
-    const found = await findHiddenLinks(issue, null);
+  // Releases are checked a few at a time. One at a time took 20 to 30 seconds for eight releases.
+  // The link types are the same for every release, so they are read once.
+  const shared = { phrases: null };
+  const rows = await mapLimit(issues, ROLLUP_CONCURRENCY, (issue) => rollupRow(issue, fieldIndex, shared));
+  return { projectKey, groups: groupRollup(rows), complete, error: null };
+}
+
+const ROLLUP_CONCURRENCY = 6;
+
+/** One release row on the project page. Any failure is a Can't verify row for that release, never a green one and never a blank page. */
+async function rollupRow(issue, fieldIndex, shared) {
+  try {
+    const found = await findHiddenLinks(issue, null, shared);
     const planned = planFromIssue(issue, fieldIndex, found.refs);
     const draft = releaseInput({ issue, fieldIndex, reports: [] });
     const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => readReport(ref, fieldIndex))) : [];
@@ -124,20 +134,35 @@ export async function loadRollup(projectKey) {
       extraRefs: found.refs,
       historyError: found.error,
     }));
-    rows.push({
+    return {
       key: presented.release.key,
       summary: presented.release.summary,
       fixVersions: presented.release.fixVersions,
       headline: presented.headline,
+      reason: presented.headline === HEADLINES.verified && presented.receiptState === 'intact' ? '' : shortReason(presented.detail),
       tone: presented.tone,
       lozenge: presented.lozenge,
       lozengeText: presented.lozengeText,
       receiptState: presented.receiptState,
       urlPath: presented.release.key ? `/browse/${presented.release.key}` : null,
-    });
+    };
+  } catch (error) {
+    console.warn(`[release-receipt] rollup row threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
+    return {
+      key: issue?.key || null,
+      summary: issue?.fields?.summary || '',
+      fixVersions: (issue?.fields?.fixVersions || []).map((version) => version.name).filter(Boolean),
+      headline: HEADLINES.cantVerify,
+      reason: 'Jira could not be read for this release, so it cannot be verified.',
+      tone: 'warning',
+      lozenge: 'warning',
+      lozengeText: "Can't verify",
+      receiptState: 'none',
+      urlPath: issue?.key ? `/browse/${issue.key}` : null,
+    };
   }
-  return { projectKey, groups: groupRollup(rows), complete, error: null };
 }
+
 
 const HISTORY_PAGE = 100;
 const HISTORY_MAX_PAGES = 20;
@@ -149,11 +174,11 @@ const HISTORY_MAX_PAGES = 20;
  * (written when the link was made, whoever can see it) and the app's own view.
  * Anything found there that the viewer cannot read becomes Can't verify.
  */
-async function findHiddenLinks(issue, accountId) {
+async function findHiddenLinks(issue, accountId, shared = null) {
   const issueKey = issue?.key;
   if (!issueKey) return { refs: [], error: null };
   const refs = [];
-  const fromHistory = await readLinkHistory(issueKey, accountId);
+  const fromHistory = await readLinkHistory(issueKey, accountId, shared);
   if (!fromHistory.ok) {
     return {
       refs,
@@ -165,10 +190,19 @@ async function findHiddenLinks(issue, accountId) {
   return { refs, error: null };
 }
 
-async function readLinkHistory(issueKey, accountId) {
+async function readLinkHistory(issueKey, accountId, shared = null) {
   try {
-    const typesResponse = await jira(route`/rest/api/3/issueLinkType`, {}, accountId);
-    const phrases = typesResponse.ok ? evidencePhrases((await typesResponse.json()).issueLinkTypes) : null;
+    let phrases;
+    if (shared && shared.phrases !== null) {
+      phrases = await shared.phrases;
+    } else {
+      const reading = (async () => {
+        const typesResponse = await jira(route`/rest/api/3/issueLinkType`, {}, accountId);
+        return typesResponse.ok ? evidencePhrases((await typesResponse.json()).issueLinkTypes) : null;
+      })();
+      if (shared) shared.phrases = reading;
+      phrases = await reading;
+    }
     const histories = [];
     for (let page = 0; page < HISTORY_MAX_PAGES; page += 1) {
       const response = await jira(route`/rest/api/3/issue/${issueKey}/changelog?startAt=${page * HISTORY_PAGE}&maxResults=${HISTORY_PAGE}`, {}, accountId);

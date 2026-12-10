@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { present } from '../../src/present.js';
-import { groupRollup } from '../../src/rollup.js';
+import { groupRollup, shortReason } from '../../src/rollup.js';
 import { HEADLINES } from '../../src/model.js';
 import { releaseInput, report } from '../../test/helpers.js';
 
@@ -74,7 +74,7 @@ const hidden = present(releaseInput({ reports: [report({ key: 'RCPH-1', accessib
 const rollup = {
   projectKey: 'RCPT', complete: true, error: null,
   groups: groupRollup([wrong, verified, hidden].map((p, i) => ({
-    key: `RCPT-${7 + i}`, summary: p.release.summary, fixVersions: ['checkout-1.4.0'], headline: p.headline,
+    key: `RCPT-${7 + i}`, summary: p.release.summary, fixVersions: ['checkout-1.4.0'], headline: p.headline, reason: p.headline === 'Verified' ? '' : shortReason(p.detail),
     tone: p.tone, lozenge: p.lozenge, lozengeText: p.lozengeText, receiptState: p.receiptState, urlPath: `/browse/RCPT-${7 + i}`,
   }))),
 };
@@ -85,7 +85,7 @@ const cases = [
   { name: "panel: can't verify", entry: 'src/frontend/index.jsx', fixture: { getReceipt: { value: hidden } }, expect: ["Can't verify", 'RCPH-1'] },
   { name: 'panel: resolver throws', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { error: 'Resolver exploded' } }, expect: ["Can't verify", 'could not load this release', 'Details: Resolver exploded', 'Check again'] },
   { name: 'panel: resolver never answers', entry: 'src/frontend/index.jsx', fixture: { getReceipt: { hang: true } }, expect: ["Can't verify", 'No answer from the app after 25 seconds'] },
-  { name: 'project page: rollup', entry: 'src/frontend/rollup.jsx', fixture: { getRollup: { value: rollup } }, expect: ['Release Receipt', 'checkout-1.4.0', 'RCPT-7', 'Not verified: tests ran on a different build', "Can't verify"] },
+  { name: 'project page: rollup', entry: 'src/frontend/rollup.jsx', fixture: { getRollup: { value: rollup } }, expect: ['Release Receipt', 'checkout-1.4.0', 'RCPT-7', 'Not verified: tests ran on a different build', "Can't verify", 'RCPH-1 is not visible to you', 'Hidden evidence cannot count as a pass'] },
   { name: 'project page: resolver throws', entry: 'src/frontend/rollup.jsx', fixture: { getRollup: { error: 'Resolver exploded' } }, expect: ['Release tickets could not be read', 'Details: Resolver exploded'] },
 ];
 

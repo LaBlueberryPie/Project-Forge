@@ -22,3 +22,26 @@ export function groupRollup(rows) {
 export function rollupLimit() {
   return ROLLUP_LIMIT;
 }
+
+/** Runs `work` over `items`, at most `limit` at once, and returns the results in the original order. */
+export async function mapLimit(items, limit, work) {
+  const results = new Array(items.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await work(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return results;
+}
+
+/** The first two sentences of a longer explanation, for a one-line row. */
+export function shortReason(text) {
+  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!value) return '';
+  const sentences = value.match(/[^.!?]+[.!?]+(?:\s|$)/g) || [value];
+  return sentences.slice(0, 2).join('').trim();
+}

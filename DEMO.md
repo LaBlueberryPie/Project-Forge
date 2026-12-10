@@ -63,5 +63,17 @@ Narration: “Release Receipt checks recorded build ids and whether sealed evide
 ## Notes for the recording
 
 - Sealing is a person clicking **Seal receipt**. There is no other way to write a seal, so the take has to include the click.
-- If a take goes wrong, run `node scripts/demo-reset.mjs` and start again. The reset comments on the payments report, so an old seal reads as broken and the panel offers **Seal a new receipt**.
 - Do not reinstall the app between takes. Reinstalling wipes Forge storage and every seal.
+
+## Repeating the take (exact steps)
+
+Run these from the repository folder, with `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN` set (see the judge setup in `SUBMISSION.md`).
+
+1. `node scripts/demo-reset.mjs`. It moves every demo ticket to To Do, relinks the checkout and payments releases to their starting reports, keeps the hidden reports linked and hidden, and comments on the payments report so that any earlier seal reads as broken. It deletes nothing.
+2. Open the payments release. If a take was recorded before, the panel now says **Receipt broken: evidence changed since verification** and the button reads **Seal a new receipt**. On a site where nothing was ever sealed, the panel says **Verified** and the button reads **Seal receipt**. Either way, that is the click in the "Seal a passing release" section above.
+3. Click it. Move the release to Done: Jira allows it.
+4. Move the release back to To Do. Change the payments report’s **RR Test Result** to Failed (or add a comment; either one changes the report’s updated time). Click **Check again**: **Receipt broken**.
+5. Move the release to Done: Jira refuses.
+6. For another take, go back to step 1.
+
+What the refusal says, verbatim from our test run (a comment added to the report, release already sealed once): “Release Receipt blocked this transition. Receipt broken: evidence changed since verification. The sealed receipt no longer matches the evidence. The reports would pass again only after a new receipt is sealed. RCPT-8 was updated at 2026-12-10T14:01:26.196+0530. When the receipt was sealed it had last been updated at 2026-12-10T13:23:30.011+0530.” (Ticket keys and times differ between sites and runs.)

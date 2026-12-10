@@ -101,7 +101,7 @@ export function compareReceipt(receipt, current) {
     }
     if ((previous.updated || '') !== (now.updated || '')) {
       changes.push({
-        text: `${nowLabel} was updated at ${now.updated || 'an unknown time'} (the receipt sealed ${previous.updated || 'an unknown time'}).`,
+        text: `${nowLabel} was updated at ${now.updated || 'an unknown time'}. When the receipt was sealed it had last been updated at ${previous.updated || 'an unknown time'}.`,
       });
     }
     if (previous.key && now.key && previous.key !== now.key) {
