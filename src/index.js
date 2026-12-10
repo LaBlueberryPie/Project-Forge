@@ -1,7 +1,8 @@
-import Resolver from '@forge/resolver';
+import { resolverClass } from './interop.js';
 import { loadRelease, loadRollup, sealRelease } from './load.js';
 import { present } from './present.js';
 
+const Resolver = resolverClass();
 const resolver = new Resolver();
 
 resolver.define('getReceipt', async ({ context }) => {

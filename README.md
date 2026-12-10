@@ -174,6 +174,14 @@ With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e deve
 
 `npm test` covers the three live cases, history replay for hidden links, unreadable and ambiguous evidence, a missing build, a failed report, no report, disagreeing reports, the receipt diff (result, build, updated time, link added, link removed), the gate (including “not a release ticket”), the fix-version rollup, and the workflow payload that adds the validator only to Done and Released.
 
+### Backend bundle check
+
+```bash
+npm run bundle-check
+```
+
+Bundles `src/index.js` and `src/validator.js` with the same webpack settings `forge deploy` uses (taken from the Forge CLI’s bundler, so it needs the CLI installed) and loads the result in Node. `npm test` runs the sources directly under Node, which hides a bundling-only failure: version 2.8.0 had `new Resolver()` throw `out_namespaceObject is not a constructor` once bundled, because webpack gives a `"type": "module"` package the whole CommonJS `module.exports` for a default import. This check fails on that bug and passes on the fix.
+
 ### UI render check
 
 ```bash
@@ -188,6 +196,7 @@ Needs Chrome or Chromium. It bundles the real `src/frontend/index.jsx` and `roll
 - `src/evidence.js`, `src/assemble.js` — turn Jira JSON into those inputs
 - `src/load.js` — `api.asUser()` reads, Forge storage for the seal
 - `src/frontend/index.jsx` — the issue panel (UI Kit entry; it must end with `ForgeReconciler.render`)
+- `src/interop.js` — finds the `Resolver` class however Forge’s webpack hands back the CommonJS package
 - `src/frontend/call.js` — `invoke()` with a 25-second deadline, so a failed or silent resolver shows an error instead of loading forever
 - `src/frontend/reconciler.js` — finds `ForgeReconciler` whichever way the bundler resolves the CommonJS default
 - `src/frontend/rollup.jsx` — fix versions in the project
@@ -196,6 +205,7 @@ Needs Chrome or Chromium. It bundles the real `src/frontend/index.jsx` and `roll
 - `scripts/seed.mjs` — projects, fields, links, the hidden report, and the gate
 - `scripts/demo-reset.mjs` — puts the demo back to its starting state
 - `scripts/prove-hidden.mjs` — live proof for a hidden report added after setup
+- `scripts/bundle-check/` — bundles the backend the way `forge deploy` does and loads it (`npm run bundle-check`)
 - `scripts/ui-check/` — headless render check of both UI entries (`npm run ui-check`)
 
 ## Risks for a live proof
@@ -212,5 +222,6 @@ Needs Chrome or Chromium. It bundles the real `src/frontend/index.jsx` and `roll
 - On that site the account had no **Set Issue Security** permission, so the seed used the locked second project (`RCPH`) for the hidden report. The seed checks that permission first and does not change permission schemes it did not create.
 - A report added after setup in a project the releaser cannot browse is found from the change history (see above). Without that, Jira would drop the link and the release could look clean.
 - Until version 2.8.0 the panel and project page never rendered: the UI Kit entry files exported a component but never called `ForgeReconciler.render`, so Jira showed its loading skeleton forever. The gate, which has no UI, was unaffected. `npm run ui-check` now guards this.
+- Version 2.8.0 rendered but every call to the app’s backend failed with `out_namespaceObject is not a constructor` (visible in `forge logs`: `src/index.js:5`, `new Resolver()`). Fixed in 2.9.0 by `src/interop.js`. The gate was unaffected because it never constructs a Resolver.
 - Jira’s v3 API returns the `RR Evidence Keys` paragraph field as an ADF document, so the app reads its text nodes. Writes from the seed are ADF too.
 - `GET /rest/api/3/field` leaves out custom fields that are not on a screen yet. The seed looks fields up with `/rest/api/3/field/search` so a re-run does not create duplicates.
