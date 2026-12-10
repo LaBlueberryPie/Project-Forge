@@ -45,7 +45,9 @@ export function normalizeAttachmentFilename(filename) {
 
 export function namedAttachments(attachments, names) {
   const wanted = new Set((names || []).map((name) => normalizeAttachmentFilename(name)));
-  return (attachments || []).filter((item) => item?.filename && wanted.has(normalizeAttachmentFilename(item.filename)));
+  // Jira returns an array; a missing/corrupt field must not throw mid-resolve.
+  const list = Array.isArray(attachments) ? attachments : [];
+  return list.filter((item) => item?.filename && wanted.has(normalizeAttachmentFilename(item.filename)));
 }
 
 /**
@@ -246,6 +248,21 @@ export function evaluateStatement(statement, packageDigestHex) {
   if (!statement || typeof statement !== 'object' || Array.isArray(statement)) {
     return { ok: false, code: 'invalid', detail: 'The attestation statement is missing.', digest: packageDigestHex };
   }
+  // in-toto Statement _type is optional in our unit fixtures (payload already
+  // came from a verified DSSE). When present it must name a Statement version.
+  const statementType = statement._type || statement.type;
+  if (statementType != null && statementType !== '') {
+    const known = statementType === 'https://in-toto.io/Statement/v1'
+      || statementType === 'https://in-toto.io/Statement/v0.1';
+    if (!known) {
+      return {
+        ok: false,
+        code: 'invalid',
+        digest: packageDigestHex,
+        detail: `The attestation statement _type is not an in-toto Statement (${statementType}).`,
+      };
+    }
+  }
   const predicateType = statement.predicateType || statement.predicate_type;
   if (predicateType === SLSA_PROVENANCE_TYPE || (predicateType && predicateType.includes('provenance') && predicateType !== QA_PREDICATE_TYPE)) {
     return {
@@ -265,7 +282,19 @@ export function evaluateStatement(statement, packageDigestHex) {
   }
   const predicate = statement.predicate || {};
   const result = String(predicate.result || '').trim().toUpperCase();
-  const failedTests = Array.isArray(predicate.failedTests) ? predicate.failedTests.filter((name) => String(name || '').trim()) : [];
+  // failedTests is optional; when present it must be an array. A string/object
+  // must not be ignored (that would fail open on a malformed PASSED claim).
+  if (predicate.failedTests != null && !Array.isArray(predicate.failedTests)) {
+    return {
+      ok: false,
+      code: 'qa_failed',
+      digest: packageDigestHex,
+      detail: 'The signed QA attestation does not say the package passed (failedTests is not an array).',
+    };
+  }
+  const failedTests = Array.isArray(predicate.failedTests)
+    ? predicate.failedTests.filter((name) => String(name || '').trim())
+    : [];
   if (result !== 'PASSED' || failedTests.length > 0) {
     const why = result !== 'PASSED'
       ? `result=${predicate.result || 'missing'}`
@@ -278,12 +307,14 @@ export function evaluateStatement(statement, packageDigestHex) {
     };
   }
   const subjects = Array.isArray(statement.subject) ? statement.subject : [];
+  const packageNorm = normalizeSha256Digest(packageDigestHex);
+  const matchingSubject = packageNorm
+    ? subjects.find((subject) => normalizeSha256Digest(subject?.digest?.sha256) === packageNorm)
+    : null;
   const attested = subjects
     .map((subject) => normalizeSha256Digest(subject?.digest?.sha256))
     .filter(Boolean);
-  const packageNorm = normalizeSha256Digest(packageDigestHex);
-  const match = packageNorm && attested.find((digest) => digest === packageNorm);
-  if (!match) {
+  if (!matchingSubject) {
     // No usable sha256 subject: we cannot say the evidence belongs to another
     // package, only that these bytes cannot be matched. Can't verify.
     if (attested.length === 0) {
@@ -309,7 +340,7 @@ export function evaluateStatement(statement, packageDigestHex) {
     ok: true,
     digest: packageDigestHex,
     predicate,
-    subjectName: match.name || null,
+    subjectName: matchingSubject.name || null,
     predicateType,
   };
 }
