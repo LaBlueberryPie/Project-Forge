@@ -38,6 +38,10 @@ export function buildFingerprint({ release, reports, verifier, sealedAt, package
 export function isWellFormedReceipt(receipt) {
   if (!receipt || receipt.version !== 1) return false;
   if (!receipt.releaseIssueId || !Array.isArray(receipt.reports)) return false;
+  // packageDigest is optional; when present it must be a non-empty string (never an object).
+  if (receipt.packageDigest != null && receipt.packageDigest !== '') {
+    if (typeof receipt.packageDigest !== 'string') return false;
+  }
   return receipt.reports.every((report) => report && report.id);
 }
 
@@ -74,13 +78,16 @@ export function compareReceipt(receipt, current) {
       text: `Release ${BUILD_FIELD_NAME} changed from ${show(receipt.buildRaw)} to ${show(current.buildRaw)}.`,
     });
   }
-  if (receipt.packageDigest) {
-    const nowDigest = current.packageDigest || null;
-    if (nowDigest !== receipt.packageDigest) {
+  const sealedDigest = sealedPackageDigest(receipt);
+  if (sealedDigest) {
+    const nowDigest = typeof current.packageDigest === 'string' && current.packageDigest
+      ? current.packageDigest
+      : null;
+    if (nowDigest !== sealedDigest) {
       changes.push({
         text: nowDigest
-          ? `The package attached now, sha256:${nowDigest.slice(0, 12)}…, is not the package the receipt was sealed with, sha256:${receipt.packageDigest.slice(0, 12)}….`
-          : `Package digest sha256:${receipt.packageDigest.slice(0, 12)}… is no longer present on the release.`,
+          ? `The package attached now, sha256:${nowDigest.slice(0, 12)}…, is not the package the receipt was sealed with, sha256:${sealedDigest.slice(0, 12)}….`
+          : `Package digest sha256:${sealedDigest.slice(0, 12)}… is no longer present on the release.`,
       });
     }
   }
@@ -141,14 +148,24 @@ function show(value) {
 }
 
 /**
+ * Non-empty string package digest from a receipt, or '' when absent/malformed.
+ * A non-string value (corrupt store) is treated as absent so compare/present
+ * never call .slice on a non-string.
+ */
+export function sealedPackageDigest(receipt) {
+  return typeof receipt?.packageDigest === 'string' && receipt.packageDigest
+    ? receipt.packageDigest
+    : '';
+}
+
+/**
  * True when writing `next` would drop a package binding recorded by `existing`:
  * the stored receipt names a package digest and the new receipt would have none.
  * Used by sealRelease so a package-bound receipt can never be replaced by an
  * unbound one (for example after rr-ship.zip was deleted).
  */
 export function dropsSealedPackageBinding(existing, next) {
-  const sealed = typeof existing?.packageDigest === 'string' ? existing.packageDigest : '';
+  const sealed = sealedPackageDigest(existing);
   if (!sealed) return false;
-  const nextDigest = typeof next?.packageDigest === 'string' ? next.packageDigest : '';
-  return !nextDigest;
+  return !sealedPackageDigest(next);
 }

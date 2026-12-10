@@ -88,11 +88,17 @@ jobs:
           NODE
 
       - name: Attest that package A passed QA
+        id: attest
         uses: actions/attest@v4
         with:
           subject-path: dist/package-a.zip
           predicate-type: https://in-toto.io/attestation/test-result/v0.1
           predicate-path: dist/test-result.json
+
+      - name: Copy the Sigstore bundle next to the packages
+        run: |
+          cp "${{ steps.attest.outputs.bundle-path }}" dist/package-a.sigstore.json
+          ls -la dist/package-a.sigstore.json
 
       - name: Upload packages for the Jira demo
         uses: actions/upload-artifact@v4
@@ -103,3 +109,4 @@ jobs:
             dist/package-b.zip
             dist/SHA256SUMS
             dist/test-result.json
+            dist/package-a.sigstore.json

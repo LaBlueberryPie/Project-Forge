@@ -24,17 +24,23 @@ attestation** for `package-a.zip`. We cannot push to GitHub from this box
 1. Create a **public** GitHub repository (suggested: `staticsignal/release-receipt-demo`).
 2. Copy into it:
    - `.github/workflows/qa-attest.yml` ← this folder’s `qa-attest.yml`
+     (already sets `permissions: id-token: write`, `attestations: write`,
+     `contents: read`; runs QA before `actions/attest@v4`; exits non-zero on
+     QA failure so nothing is attested)
    - `demo/build-packages.mjs` ← `../build-packages.mjs`
      (builds A/B with a deterministic Node STORE zip; fails if `git rev-parse`
      cannot name the commit — no placeholders)
 3. Push to `main` (or run the workflow via `workflow_dispatch`).
-4. When the run finishes:
-   ```bash
-   gh attestation download dist/package-a.zip -R OWNER/REPO \
-     --predicate-type https://in-toto.io/attestation/test-result/v0.1
-   ```
-   Or copy the `.sigstore.json` / bundle path listed in
-   `${RUNNER_TEMP}/created_attestation_paths.txt` from the job log / artifact.
+4. When the run finishes, get the Sigstore bundle (any one of these):
+   - Download the `demo-packages` workflow artifact and take
+     `package-a.sigstore.json` (copied from `steps.attest.outputs.bundle-path`).
+   - Or:
+     ```bash
+     gh attestation download dist/package-a.zip -R OWNER/REPO \
+       --predicate-type https://in-toto.io/attestation/test-result/v0.1
+     ```
+   - Or copy the path listed in `${RUNNER_TEMP}/created_attestation_paths.txt`
+     from the job log.
 5. Place the bundle at:
    `app/src/trust/demo-qa.sigstore.json`
 6. Edit `app/src/trust/demo-qa.js` so webpack inlines it (do **not** `readFileSync`):
@@ -60,7 +66,7 @@ Do **not** self-sign or invent a fake GitHub attestation. Until steps 6–7,
 
 ## Local QA check (no GitHub required)
 
-From the app repo, after `node demo/build-packages.mjs`:
+From the app repo, after `node demo/build-packages.mjs` (fresh build at `HEAD`):
 
 ```bash
 node demo/github/run-qa-check.mjs dist/package-a.zip   # exits 0 (PASSED)
@@ -68,6 +74,18 @@ node demo/github/run-qa-check.mjs dist/package-b.zip   # exits 1 (FAILED)
 ```
 
 Those are the same checks the workflow runs before attesting.
+
+The shipped demo zips under `demo/packages/` are frozen at commit `aa3c858`
+(see `SHA256SUMS`). To check those without rebuilding:
+
+```bash
+EXPECTED_COMMIT=$(unzip -p demo/packages/package-a.zip COMMIT | tr -d '\n') \
+  node demo/github/run-qa-check.mjs demo/packages/package-a.zip   # PASSED
+EXPECTED_COMMIT=$(unzip -p demo/packages/package-a.zip COMMIT | tr -d '\n') \
+  node demo/github/run-qa-check.mjs demo/packages/package-b.zip   # FAILED
+```
+
+Using bare `HEAD` against the frozen zips fails `commit-matches` — expected.
 
 ## Offline verify (what the Forge app does)
 

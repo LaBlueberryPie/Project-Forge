@@ -1,6 +1,6 @@
 import { HEADLINES, displayText, formatStamp, normalizeBuild } from './model.js';
 import { classifyReport, decideLive } from './verdict.js';
-import { compareReceipt, isWellFormedReceipt } from './receipt.js';
+import { compareReceipt, isWellFormedReceipt, sealedPackageDigest } from './receipt.js';
 import { agree, joinNames } from './grammar.js';
 import { packageBindingVerdict, packageDigestFromResult } from './package-binding.js';
 
@@ -93,9 +93,18 @@ export function present(input) {
   let changes = [];
   // Always carry the attached package's own digest, even when it does not match
   // the attestation — otherwise a sealed A → attach B looks like "digest missing".
-  const currentPackageDigest = input.packageBinding?.requested
-    ? packageDigestFromResult(input.packageBinding?.result)
-    : null;
+  // When the package was requested but could not be hashed (ambiguous name, empty,
+  // download error), do not pass null into compare — that would wrongly claim the
+  // sealed digest is "no longer present". Hold the sealed digest steady so the
+  // live Can't verify detail explains the read failure instead.
+  let currentPackageDigest = null;
+  if (input.packageBinding?.requested) {
+    currentPackageDigest = packageDigestFromResult(input.packageBinding?.result);
+    if (!currentPackageDigest) {
+      const sealed = sealedPackageDigest(input.receipt);
+      if (sealed) currentPackageDigest = sealed;
+    }
+  }
   if (input.receipt) {
     const compared = compareReceipt(input.receipt, {
       buildRaw: input.release?.buildRaw,
@@ -116,9 +125,9 @@ export function present(input) {
   // ("Receipt broken … seal a new receipt"), because re-sealing would store a
   // receipt with no package digest and turn the release green. Fail closed:
   // Can't verify, and no new seal without a package.
-  const sealedPackageDigest = typeof input.receipt?.packageDigest === 'string' ? input.receipt.packageDigest : '';
-  if (sealedPackageDigest && input.packageBinding?.requested !== true) {
-    const detail = `The receipt was sealed with package sha256:${sealedPackageDigest.slice(0, 12)}…, but no package is attached now.`;
+  const sealedDigest = sealedPackageDigest(input.receipt);
+  if (sealedDigest && input.packageBinding?.requested !== true) {
+    const detail = `The receipt was sealed with package sha256:${sealedDigest.slice(0, 12)}…, but no package is attached now.`;
     return finish({
       isRelease: true,
       headline: HEADLINES.cantVerify,
@@ -164,16 +173,23 @@ export function present(input) {
     && input.packageBinding?.requested
     && !input.packageBinding?.result?.ok
   ) {
+    // Drop the synthetic "sealed evidence no longer verifies" line when it only
+    // mirrors this package Can't verify — keep real report/package digest diffs.
+    const packageChanges = (changes || []).filter(
+      (change) => !/^The sealed evidence no longer verifies\b/.test(change.text || ''),
+    );
     return finish({
       isRelease: true,
       headline: HEADLINES.cantVerify,
       detail: live.detail,
       liveCode: 'cant_verify',
-      receiptState: input.receipt ? (receiptState === 'broken' ? 'broken' : 'unconfirmable') : 'none',
+      receiptState: input.receipt
+        ? (packageChanges.length || receiptState === 'broken' ? 'broken' : 'unconfirmable')
+        : 'none',
       canSeal: false,
       release,
       reports,
-      changes,
+      changes: packageChanges,
       receipt: input.receipt && isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
       history: historyCards(input.history),
       model,

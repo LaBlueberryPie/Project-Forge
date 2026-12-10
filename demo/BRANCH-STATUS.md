@@ -16,9 +16,11 @@ Frozen fallback: tag `fallback-2.15.0` (= 2.15.0 / `9f3dd4e` on `main`).
 - Sealed A → attach B keeps the different-package story (not “Receipt broken:
   digest is no longer present”). Swap A back → Verified, seal intact, Done allowed.
 - Releases **without** `rr-ship.zip` keep the 2.15.0 behaviour.
-- Demo packages A/B (same real git commit, different build settings) under
+- Demo packages A/B (same real git commit `aa3c858`, different build settings) under
   `demo/packages/`, built with a deterministic Node STORE zip (`demo/build-packages.mjs`
-  fails loudly if `git rev-parse` cannot name the commit).
+  fails loudly if `git rev-parse` cannot name the commit). Digests are fixed in
+  `demo/packages/SHA256SUMS`; do not rebuild them casually (rebuild changes digests
+  and the eventual attested subject).
 - GitHub one-push kit under `demo/github/` (Jonathon must run it). The workflow
   runs real QA against package A before attesting; the predicate’s result and
   passed/failed tests come from those checks.
@@ -30,43 +32,43 @@ attestation for package A on this box (cannot push to GitHub). Until Jonathon
 completes `demo/github/JONATHON-ONE-PUSH.md`, do **not** replace 2.15.0 with
 this upgrade for the Codegeist submission.
 
-## Fail-closed edges (this polish pass)
+## Fail-closed edges
 
 - Several `rr-ship.zip` / `rr-qa.sigstore.json` attachments → **Can't verify**
-  (ambiguous; no arbitrary pick).
+  (ambiguous; no arbitrary pick). Filenames match case-insensitively after trim;
+  unicode lookalikes do not match.
 - Empty or oversized package (metadata or bytes; cap 32 MiB) → **Can't verify**.
-- Package download HTTP error, redirect, or JSON body → **Can't verify**.
-- Invalid JSON attestation, provenance-only attestation, or wrong workflow
-  signer → never green.
+- Downloaded byte length ≠ Jira attachment size metadata → **Can't verify**.
+- Package download HTTP error (incl. 401/403/404/500), redirect, or JSON body →
+  **Can't verify**.
+- Invalid JSON attestation, provenance-only attestation, array/multi-statement
+  payload, subject without sha256, or wrong workflow signer → never green.
 - Sealed A → remove package → **Can't verify**: “The receipt was sealed with package
   sha256:…, but no package is attached now.” No “Seal a new receipt” button, the gate
   blocks Done, and `sealRelease` refuses to store a receipt without a package digest
   when the stored receipt had one. Re-add A → Verified, intact. Sealed A → B →
-  different-package story (unchanged). Receipts that never had a package digest keep
-  2.15.0 behaviour.
+  different-package story (unchanged).
+- Sealed A → unreadable package (ambiguous / HTTP error) → **Can't verify** with the
+  read-failure detail; What changed does **not** claim the digest is “no longer present”.
 - Attached `rr-qa.sigstore.json` is read with a separate attestation download check
   that accepts a JSON body (any content-type). The package download still rejects
   JSON error bodies. Invalid JSON attestations → Can't verify.
+- Corrupt non-string `packageDigest` in the stored receipt → receipt unreadable
+  (**Can't verify**), never a crash and never classic Verified.
 - Releases without `rr-ship.zip` keep the 2.15.0 panel/gate behaviour.
 
-## Checks run (review fixes: attestation JSON download, removed-package re-seal)
+## Checks run (edge polish: filename trim, size mismatch, malformed digest, wording)
 
-- `npm test` — 101 pass
+- `npm test` — 112 pass (was 101)
 - `npx eslint .` — clean
 - `forge lint -e development` — no issues
 - `npm run bundle-check` — includes load with `src/trust` hidden
 - `npm run ui-check` — pass
-
-## Earlier checks
-
-- `npm test` — 92 pass
-- `npx eslint` — clean
-- `FORGE_DISABLE_ANALYTICS=true npx forge lint -e development` — no issues
-- `npm run bundle-check` — includes no baked `/home`/`/workspace` paths, trust
-  inlined, load with `src/trust` hidden
-- `npm run ui-check` — pass
-- `node demo/github/run-qa-check.mjs` against A (pass) and B (fail)
-- Workflow YAML parses
+- `EXPECTED_COMMIT=$(unzip -p demo/packages/package-a.zip COMMIT) node demo/github/run-qa-check.mjs`
+  against A (pass) and B (fail). Packages are frozen at commit `aa3c858`; using
+  `HEAD` fails `commit-matches` until packages are rebuilt on the one-push workflow.
+- Workflow YAML parses; digests match `demo/packages/SHA256SUMS`
+- Regression vs `main` (`9f3dd4e`): panel + gate identical on no-package fixtures
 
 No production deploy, no reinstall, no new scopes, no Jira demo-data changes.
 The upgrade still needs Jonathon's one GitHub push before it can replace 2.15.0.

@@ -13,6 +13,7 @@ import { appendHistory, buildFingerprint, dropsSealedPackageBinding } from './re
 import { evidenceKeysFromHistory, evidencePhrases } from './history.js';
 import { groupRollup, mapLimit, shortReason } from './rollup.js';
 import {
+  assessDownloadedPackageSize,
   assessPackageBytes,
   interpretAttachmentDownload,
   interpretAttestationDownload,
@@ -121,6 +122,14 @@ async function readPackageBinding(issue, accountId) {
       return {
         requested: true,
         result: { ok: false, code: bytesCheck.code, detail: bytesCheck.detail },
+        packageFilename: pack.filename,
+      };
+    }
+    const sizeCheck = assessDownloadedPackageSize(bytes, pack.size);
+    if (!sizeCheck.ok) {
+      return {
+        requested: true,
+        result: { ok: false, code: sizeCheck.code, detail: sizeCheck.detail },
         packageFilename: pack.filename,
       };
     }

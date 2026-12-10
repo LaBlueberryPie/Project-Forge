@@ -32,9 +32,13 @@ export function sha256Hex(bytes) {
   return createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 }
 
+export function normalizeAttachmentFilename(filename) {
+  return String(filename || '').trim().toLowerCase();
+}
+
 export function namedAttachments(attachments, names) {
-  const wanted = new Set((names || []).map((name) => String(name).toLowerCase()));
-  return (attachments || []).filter((item) => item?.filename && wanted.has(String(item.filename).toLowerCase()));
+  const wanted = new Set((names || []).map((name) => normalizeAttachmentFilename(name)));
+  return (attachments || []).filter((item) => item?.filename && wanted.has(normalizeAttachmentFilename(item.filename)));
 }
 
 /**
@@ -88,10 +92,6 @@ export function packageBindingRequested(attachments) {
 
 /**
  * Fail closed on empty or oversized package bytes before hashing / verifying.
- * metaSize comes from Jira attachment metadata when available (checked before download).
- */
-/**
- * Fail closed on empty or oversized package bytes before hashing / verifying.
  * Pass `bytes` as `undefined` to apply only the Jira metadata `size` pre-check
  * (so a huge attachment is refused without downloading it). Pass the downloaded
  * buffer afterwards for the definitive check.
@@ -135,6 +135,25 @@ export function assessPackageBytes(bytes, metaSize = null) {
       ok: false,
       code: 'too_large',
       detail: `The package attachment is larger than the ${MAX_PACKAGE_BYTES} byte limit, so it cannot be verified in this app.`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Fail closed when the downloaded byte length does not match Jira's attachment
+ * size metadata (truncated or padded download). Skip when metadata size is absent.
+ */
+export function assessDownloadedPackageSize(bytes, metaSize = null) {
+  if (metaSize == null || metaSize === '') return { ok: true };
+  const declared = Number(metaSize);
+  if (!Number.isFinite(declared) || declared < 0) return { ok: true };
+  const length = bytes?.byteLength ?? bytes?.length ?? 0;
+  if (length !== declared) {
+    return {
+      ok: false,
+      code: 'size_mismatch',
+      detail: 'The package attachment download did not match the size Jira listed, so the bytes about to ship cannot be verified.',
     };
   }
   return { ok: true };
@@ -217,7 +236,7 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
  * and by verifyPackageQa after the signature has been verified.
  */
 export function evaluateStatement(statement, packageDigestHex) {
-  if (!statement || typeof statement !== 'object') {
+  if (!statement || typeof statement !== 'object' || Array.isArray(statement)) {
     return { ok: false, code: 'invalid', detail: 'The attestation statement is missing.', digest: packageDigestHex };
   }
   const predicateType = statement.predicateType || statement.predicate_type;
@@ -251,6 +270,16 @@ export function evaluateStatement(statement, packageDigestHex) {
   const match = subjects.find((subject) => subject?.digest?.sha256 === packageDigestHex);
   if (!match) {
     const attested = subjects.map((subject) => subject?.digest?.sha256).filter(Boolean);
+    if (subjects.length && attested.length === 0) {
+      return {
+        ok: false,
+        code: 'digest_mismatch',
+        detail: 'The signed QA attestation has no sha256 subject digest, so the package bytes cannot be matched.',
+        digest: packageDigestHex,
+        packageDigest: packageDigestHex,
+        attestedDigests: attested,
+      };
+    }
     return {
       ok: false,
       code: 'digest_mismatch',
