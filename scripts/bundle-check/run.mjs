@@ -11,7 +11,7 @@
  */
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,5 +68,35 @@ if (index) {
 let validator;
 try { validator = require(join(out, 'validator.js')); check('validator bundle loads', true); } catch (error) { check('validator bundle loads', false, error.message); }
 if (validator) check('validator run is a function', typeof validator.run === 'function');
+
+// Package-binding trust material must be inlined: no baked absolute host paths,
+// and the trusted root must survive loading with src/trust hidden.
+const indexSource = readFileSync(join(out, 'index.js'), 'utf8');
+check('resolver bundle has no /home/ or /workspace/ absolute paths', !/\/home\/|\/workspace\//.test(indexSource));
+check(
+  'resolver bundle does not bake import.meta.url for trust files',
+  !(indexSource.includes('import.meta.url') && (indexSource.includes('trusted_root') || indexSource.includes('demo-qa'))),
+);
+check('resolver bundle mentions sigstore trust material', /sigstore/i.test(indexSource));
+
+const trustDir = join(root, 'src/trust');
+const trustHide = join(root, 'src/trust.hidden-for-bundle-check');
+let isolatedOk = false;
+let isolatedDetail = '';
+try {
+  if (existsSync(trustDir)) renameSync(trustDir, trustHide);
+  // Fresh load from the already-built bundle path (CommonJS cache key is the absolute path).
+  delete require.cache[join(out, 'index.js')];
+  const isolated = require(join(out, 'index.js'));
+  isolatedOk = typeof isolated.handler === 'function';
+  isolatedDetail = isolatedOk ? 'handler still a function' : String(typeof isolated.handler);
+} catch (error) {
+  isolatedOk = false;
+  isolatedDetail = String(error?.message || error);
+} finally {
+  if (existsSync(trustHide)) renameSync(trustHide, trustDir);
+}
+check('resolver bundle loads with src/trust hidden', isolatedOk, isolatedDetail);
+
 console.log(failed ? `${failed} bundle check(s) failed.` : 'All bundle checks passed.');
 process.exit(failed ? 1 : 0);

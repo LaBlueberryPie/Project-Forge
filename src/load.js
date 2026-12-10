@@ -13,10 +13,12 @@ import { appendHistory, buildFingerprint } from './receipt.js';
 import { evidenceKeysFromHistory, evidencePhrases } from './history.js';
 import { groupRollup, mapLimit, shortReason } from './rollup.js';
 import {
-  findAttestationAttachment,
-  findPackageAttachment,
+  assessPackageBytes,
+  interpretAttachmentDownload,
   loadBundledDemoAttestation,
   packageBindingRequested,
+  selectAttestationAttachment,
+  selectPackageAttachment,
   verifyPackageQa,
 } from './package-binding.js';
 
@@ -77,26 +79,90 @@ export async function loadRelease(issueKey, { accountId = null } = {}) {
 async function readPackageBinding(issue, accountId) {
   const attachments = issue?.fields?.attachment || [];
   if (!packageBindingRequested(attachments)) return { requested: false };
-  const pack = findPackageAttachment(attachments);
+
+  const packPick = selectPackageAttachment(attachments);
+  if (!packPick.ok) {
+    return { requested: true, result: { ok: false, code: packPick.code, detail: packPick.detail } };
+  }
+  const pack = packPick.attachment;
+  if (!pack?.id) {
+    return {
+      requested: true,
+      result: { ok: false, code: 'invalid', detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' },
+    };
+  }
+
   try {
-    const bytes = await downloadAttachment(pack.id, accountId);
-    if (!bytes) {
+    const preCheck = assessPackageBytes(undefined, pack.size);
+    if (!preCheck.ok) {
       return {
         requested: true,
-        result: { ok: false, code: 'invalid', detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' },
+        result: { ok: false, code: preCheck.code, detail: preCheck.detail },
+        packageFilename: pack.filename,
       };
     }
+
+    const downloaded = await downloadAttachment(pack.id, accountId);
+    if (!downloaded.ok) {
+      return {
+        requested: true,
+        result: {
+          ok: false,
+          code: 'invalid',
+          detail: downloaded.detail || 'The package attachment could not be read, so the bytes about to ship cannot be verified.',
+        },
+        packageFilename: pack.filename,
+      };
+    }
+    const bytes = downloaded.bytes;
+    const bytesCheck = assessPackageBytes(bytes, pack.size);
+    if (!bytesCheck.ok) {
+      return {
+        requested: true,
+        result: { ok: false, code: bytesCheck.code, detail: bytesCheck.detail },
+        packageFilename: pack.filename,
+      };
+    }
+
     let bundle = null;
-    const att = findAttestationAttachment(attachments);
+    const attPick = selectAttestationAttachment(attachments);
+    if (!attPick.ok) {
+      return {
+        requested: true,
+        result: { ok: false, code: attPick.code, detail: attPick.detail },
+        packageFilename: pack.filename,
+      };
+    }
+    const att = attPick.attachment;
     if (att?.id) {
       const raw = await downloadAttachment(att.id, accountId);
-      if (raw) {
-        try { bundle = JSON.parse(Buffer.from(raw).toString('utf8')); }
-        catch { return { requested: true, result: { ok: false, code: 'invalid', detail: 'rr-qa.sigstore.json could not be parsed as JSON.' } }; }
+      if (!raw.ok) {
+        return {
+          requested: true,
+          result: {
+            ok: false,
+            code: 'invalid',
+            detail: 'rr-qa.sigstore.json could not be read, so the package cannot be verified.',
+          },
+          packageFilename: pack.filename,
+        };
+      }
+      try {
+        bundle = JSON.parse(Buffer.from(raw.bytes).toString('utf8'));
+      } catch {
+        return {
+          requested: true,
+          result: { ok: false, code: 'invalid', detail: 'rr-qa.sigstore.json could not be parsed as JSON.' },
+          packageFilename: pack.filename,
+        };
       }
     }
     if (!bundle) bundle = loadBundledDemoAttestation();
-    return { requested: true, result: verifyPackageQa({ packageBytes: bytes, bundle }), packageFilename: pack.filename };
+    return {
+      requested: true,
+      result: verifyPackageQa({ packageBytes: bytes, bundle }),
+      packageFilename: pack.filename,
+    };
   } catch (error) {
     console.warn(`[release-receipt] package binding read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
     return {
@@ -107,15 +173,25 @@ async function readPackageBinding(issue, accountId) {
 }
 
 async function downloadAttachment(attachmentId, accountId) {
-  if (!attachmentId) return null;
+  if (!attachmentId) {
+    return { ok: false, detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' };
+  }
   const response = await jira(route`/rest/api/3/attachment/content/${attachmentId}?redirect=false`, {
     headers: { Accept: '*/*' },
   }, accountId);
-  if (!response.ok) {
-    console.warn(`[release-receipt] attachment download failed: HTTP ${response.status}`);
-    return null;
+  const contentType = String(response.headers?.get?.('content-type') || response.headers?.get?.('Content-Type') || '');
+  let bytes = null;
+  try {
+    bytes = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    console.warn(`[release-receipt] attachment body read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
+    return { ok: false, detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' };
   }
-  return Buffer.from(await response.arrayBuffer());
+  const interpreted = interpretAttachmentDownload({ status: response.status, contentType, bytes });
+  if (!interpreted.ok) {
+    console.warn(`[release-receipt] attachment download rejected: HTTP ${response.status}`);
+  }
+  return interpreted;
 }
 
 export async function sealRelease(issueKey, accountId) {

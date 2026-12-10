@@ -30,14 +30,28 @@ attestation for package A on this box (cannot push to GitHub). Until Jonathon
 completes `demo/github/JONATHON-ONE-PUSH.md`, do **not** replace 2.15.0 with
 this upgrade for the Codegeist submission.
 
+## Fail-closed edges (this polish pass)
+
+- Several `rr-ship.zip` / `rr-qa.sigstore.json` attachments → **Can't verify**
+  (ambiguous; no arbitrary pick).
+- Empty or oversized package (metadata or bytes; cap 32 MiB) → **Can't verify**.
+- Attachment download HTTP error, redirect, or JSON body → **Can't verify**.
+- Invalid JSON attestation, provenance-only attestation, or wrong workflow
+  signer → never green.
+- Sealed A → remove package → Receipt broken (digest no longer present); re-add A
+  → Verified. Sealed A → B → different-package story (unchanged).
+- Releases without `rr-ship.zip` keep the 2.15.0 panel/gate behaviour.
+
 ## Checks run
 
-- `npm test` — pass
+- `npm test` — 92 pass
 - `npx eslint` — clean
 - `FORGE_DISABLE_ANALYTICS=true npx forge lint -e development` — no issues
-- `npm run bundle-check` — pass
+- `npm run bundle-check` — includes no baked `/home`/`/workspace` paths, trust
+  inlined, load with `src/trust` hidden
 - `npm run ui-check` — pass
-- Bundle isolation proof: Forge webpack bundle loads with `src/trust` hidden;
-  cli/cli provenance fixture verifies offline from the bundled trusted root.
+- `node demo/github/run-qa-check.mjs` against A (pass) and B (fail)
+- Workflow YAML parses
 
 No production deploy, no reinstall, no new scopes, no Jira demo-data changes.
+The upgrade still needs Jonathon's one GitHub push before it can replace 2.15.0.

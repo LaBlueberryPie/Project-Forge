@@ -14,6 +14,8 @@ the real GitHub-signed QA attestation for package A (imported via
    - `demo/packages/package-a.zip` → `rr-ship.zip` (should pass package bind)
    - `demo/packages/package-b.zip` → `rr-ship.zip` (should block)
 5. Do **not** paste hashes. The app hashes the attachment itself.
+   Attach exactly one `rr-ship.zip`. Several files with that name are
+   ambiguous and yield **Can't verify**.
 6. The QA attestation is bundled in the app (`src/trust/demo-qa.sigstore.json`,
    bundled via createRequire so Forge never reads it from disk), so the judge does not attach it
    and does not wire CI.
@@ -56,3 +58,10 @@ to the wrong package.
 - New: “When `rr-ship.zip` is attached, hashes those bytes and verifies a
   GitHub-signed QA attestation offline (pinned Sigstore trusted root; no
   runtime call to GitHub).”
+
+## Scope (keep claims tight)
+
+Release Receipt verifies a GitHub-signed QA attestation **offline** against the
+bytes of `rr-ship.zip` on the Jira ticket. It blocks the Jira transition to Done
+when that check fails. It does **not** stop deployments outside Jira, and it
+does not replace your CI or deploy pipeline.

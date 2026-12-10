@@ -58,6 +58,17 @@ Do **not** self-sign or invent a fake GitHub attestation. Until steps 6–7,
 `PACKAGE_BINDING_READY` stays false and a present `rr-ship.zip` yields
 **Can't verify** — never a green package bind.
 
+## Local QA check (no GitHub required)
+
+From the app repo, after `node demo/build-packages.mjs`:
+
+```bash
+node demo/github/run-qa-check.mjs dist/package-a.zip   # exits 0 (PASSED)
+node demo/github/run-qa-check.mjs dist/package-b.zip   # exits 1 (FAILED)
+```
+
+Those are the same checks the workflow runs before attesting.
+
 ## Offline verify (what the Forge app does)
 
 ```bash
@@ -79,3 +90,9 @@ egress or scopes**.
 See `demo/docs/PACKAGE-BINDING-DEMO.md`: seal with package A, swap B (different
 package message + gate block), swap A back (Verified, Done allowed). Missing or
 untrusted evidence after sealing → **Can't verify**.
+
+## Scope
+
+The app verifies a GitHub-signed QA attestation offline against the attached
+package's bytes and can block the Jira Done transition. It does not stop
+deployments outside Jira.

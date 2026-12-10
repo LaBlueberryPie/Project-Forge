@@ -3,8 +3,8 @@ import { createRequire } from 'node:module';
 import { HEADLINES } from './model.js';
 import {
   ATTESTATION_ATTACHMENT_NAMES,
+  MAX_PACKAGE_BYTES,
   PACKAGE_ATTACHMENT_NAMES,
-  PACKAGE_BINDING_READY,
   QA_PREDICATE_TYPE,
   SLSA_PROVENANCE_TYPE,
   signerPolicy,
@@ -32,9 +32,33 @@ export function sha256Hex(bytes) {
   return createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 }
 
-export function findNamedAttachment(attachments, names) {
+export function namedAttachments(attachments, names) {
   const wanted = new Set((names || []).map((name) => String(name).toLowerCase()));
-  return (attachments || []).find((item) => item?.filename && wanted.has(String(item.filename).toLowerCase())) || null;
+  return (attachments || []).filter((item) => item?.filename && wanted.has(String(item.filename).toLowerCase()));
+}
+
+/**
+ * Pick a uniquely named attachment. Several matches are ambiguous: fail closed
+ * (Can't verify) rather than hashing an arbitrary one.
+ * Returns { ok: true, attachment } | { ok: false, code, detail } | { ok: true, attachment: null } when none.
+ */
+export function selectNamedAttachment(attachments, names, label) {
+  const matches = namedAttachments(attachments, names);
+  if (matches.length === 0) return { ok: true, attachment: null };
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      code: 'ambiguous_attachment',
+      detail: `More than one attachment is named ${label}, so the bytes about to ship cannot be chosen safely.`,
+      matches,
+    };
+  }
+  return { ok: true, attachment: matches[0] };
+}
+
+export function findNamedAttachment(attachments, names) {
+  const selected = selectNamedAttachment(attachments, names, (names || [])[0] || 'the expected name');
+  return selected.ok ? selected.attachment : null;
 }
 
 export function findPackageAttachment(attachments) {
@@ -45,12 +69,75 @@ export function findAttestationAttachment(attachments) {
   return findNamedAttachment(attachments, ATTESTATION_ATTACHMENT_NAMES);
 }
 
+export function selectPackageAttachment(attachments) {
+  return selectNamedAttachment(attachments, PACKAGE_ATTACHMENT_NAMES, 'rr-ship.zip');
+}
+
+export function selectAttestationAttachment(attachments) {
+  return selectNamedAttachment(attachments, ATTESTATION_ATTACHMENT_NAMES, 'rr-qa.sigstore.json');
+}
+
 /**
  * Decide whether this release is doing package binding. Absence of rr-ship.zip
- * keeps the existing build-id-only behaviour.
+ * keeps the existing build-id-only behaviour. Several rr-ship.zip attachments
+ * still count as requested (and must fail closed as ambiguous).
  */
 export function packageBindingRequested(attachments) {
-  return Boolean(findPackageAttachment(attachments));
+  return namedAttachments(attachments, PACKAGE_ATTACHMENT_NAMES).length > 0;
+}
+
+/**
+ * Fail closed on empty or oversized package bytes before hashing / verifying.
+ * metaSize comes from Jira attachment metadata when available (checked before download).
+ */
+/**
+ * Fail closed on empty or oversized package bytes before hashing / verifying.
+ * Pass `bytes` as `undefined` to apply only the Jira metadata `size` pre-check
+ * (so a huge attachment is refused without downloading it). Pass the downloaded
+ * buffer afterwards for the definitive check.
+ */
+export function assessPackageBytes(bytes, metaSize = null) {
+  if (metaSize != null) {
+    const declared = Number(metaSize);
+    if (Number.isFinite(declared) && declared > MAX_PACKAGE_BYTES) {
+      return {
+        ok: false,
+        code: 'too_large',
+        detail: `The package attachment is larger than the ${MAX_PACKAGE_BYTES} byte limit, so it cannot be verified in this app.`,
+      };
+    }
+    if (Number.isFinite(declared) && declared <= 0) {
+      return {
+        ok: false,
+        code: 'empty_package',
+        detail: 'The package attachment is empty, so the bytes about to ship cannot be verified.',
+      };
+    }
+  }
+  if (bytes === undefined) return { ok: true };
+  if (bytes == null) {
+    return {
+      ok: false,
+      code: 'invalid',
+      detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.',
+    };
+  }
+  const length = bytes.byteLength ?? bytes.length ?? 0;
+  if (length <= 0) {
+    return {
+      ok: false,
+      code: 'empty_package',
+      detail: 'The package attachment is empty, so the bytes about to ship cannot be verified.',
+    };
+  }
+  if (length > MAX_PACKAGE_BYTES) {
+    return {
+      ok: false,
+      code: 'too_large',
+      detail: `The package attachment is larger than the ${MAX_PACKAGE_BYTES} byte limit, so it cannot be verified in this app.`,
+    };
+  }
+  return { ok: true };
 }
 
 /**
@@ -84,7 +171,10 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
       detail: 'No signed QA attestation was found for this package. Attach rr-qa.sigstore.json, or ship the demo attestation with the app.',
     };
   }
-  if (!PACKAGE_BINDING_READY || !policy) {
+  // signerPolicy() returns null until PACKAGE_BINDING_READY and the expected
+  // workflow identity are set. Tests may pass an explicit policy to exercise
+  // offline Sigstore verification without flipping the ship flag.
+  if (!policy) {
     return {
       ok: false,
       code: 'not_ready',
@@ -213,6 +303,53 @@ export function packageBindingVerdict(result) {
     detail: result?.detail || 'The package about to ship could not be checked against signed QA evidence.',
     tone: 'warning',
   };
+}
+
+
+/**
+ * Pure interpretation of an attachment download response. Fail closed on
+ * redirects, HTTP errors, empty bodies, and JSON error payloads.
+ */
+export function interpretAttachmentDownload({ status, contentType = '', bytes }) {
+  if (status === 303 || status === 301 || status === 302) {
+    return {
+      ok: false,
+      detail: 'The package attachment could not be read without leaving Jira, so the bytes about to ship cannot be verified.',
+    };
+  }
+  if (!(status >= 200 && status < 300)) {
+    return {
+      ok: false,
+      detail: `The package attachment could not be read (HTTP ${status}), so the bytes about to ship cannot be verified.`,
+    };
+  }
+  const type = String(contentType || '').toLowerCase();
+  const buffer = bytes == null ? null : Buffer.from(bytes);
+  if (!buffer || !buffer.length) {
+    return {
+      ok: false,
+      detail: 'The package attachment is empty, so the bytes about to ship cannot be verified.',
+    };
+  }
+  if (type.includes('application/json') || type.includes('+json')) {
+    return {
+      ok: false,
+      detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.',
+    };
+  }
+  // Even with a binary content-type, a JSON error body must not be hashed as the package.
+  if (buffer[0] === 0x7b /* { */) {
+    try {
+      JSON.parse(buffer.toString('utf8'));
+      return {
+        ok: false,
+        detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.',
+      };
+    } catch {
+      // Not JSON — treat as opaque bytes.
+    }
+  }
+  return { ok: true, bytes: buffer };
 }
 
 /** Load the optional bundled demo attestation (present only after Jonathon's push). */
