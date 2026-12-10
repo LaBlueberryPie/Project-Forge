@@ -12,7 +12,7 @@ On a release ticket the issue panel shows one of these outcomes:
 | --- | --- |
 | The release says build `a91f`, and the linked report passed on `7b42` | **Not verified: tests ran on a different build** |
 | Every linked report covers `a91f` and passed | **Verified**, with the field values that were compared |
-| A linked report is missing, unreadable, or incomplete | **Can't verify** |
+| A linked report is missing, unreadable, or incomplete, or a report is linked that you are not allowed to open | **Can't verify** |
 | No test report is linked | **Not verified: no linked test report** |
 | The report covers this build and failed | **Not verified: tests failed** |
 | The release has no build id | **Not verified: release ticket has no build identifier** |
@@ -20,6 +20,8 @@ On a release ticket the issue panel shows one of these outcomes:
 | A receipt was sealed, then the evidence changed | **Receipt broken: evidence changed since verification** |
 
 Green is only **Verified**. A report you cannot read never counts as a pass, including when another report would have passed. Two fields with the same name are treated as ambiguous, not guessed.
+
+What the app does and does not check is spelled out in [Limitations](#limitations).
 
 The evidence is the report link and the sentence that names both field values. Open the report from that link.
 
@@ -39,6 +41,20 @@ The **Release Receipt gate** is a `jira:workflowValidator`. On a transition into
 
 Opening the project page **Release Receipt** lists up to 25 release tickets in that project, grouped by fix version. A version is described as all sealed only when every listed release is verified and its receipt is intact. A truncated list says so and does not claim the rest passed.
 
+## Limitations
+
+What Release Receipt does: it compares the build id recorded on the release with the build id and result recorded on every linked test report, seals those values, and refuses a Jira transition into Done or Released when the verdict is not Verified or when the sealed evidence has changed since it was verified.
+
+What it does not do:
+
+- It does **not** hash or inspect deployable files, container images or artifacts. A build id is a value someone typed into a Jira field. If that value is wrong, the app cannot know.
+- It does **not** stop a deployment made outside Jira (a CI job, a script, a person pushing to production). It blocks a Jira transition, and only on the workflow transitions it is attached to.
+- It does **not** run tests or talk to any CI system. It trusts the build id and result that a report ticket says.
+- It detects a hidden report from Jira’s change history and from the app’s own view. A link that was never recorded in either place would not be found. If the history cannot be read in full the release is shown as not verified.
+- The seal is only as strong as Forge storage and Jira permissions. Anyone who can edit the report can change the evidence, and the app catches that as a broken receipt. It does not prevent the edit.
+- A person has to click **Seal receipt**. Nothing seals automatically.
+- The gate acts as the person making the transition (Forge offline impersonation). That works for people who have access to the app on the site. See the Codegeist section for how it depends on the distribution setting.
+
 ## Data model
 
 Nothing in the verdict is hardcoded to a site’s `customfield_` ids. The app looks the fields and the link type up by name.
@@ -48,14 +64,16 @@ Nothing in the verdict is hardcoded to a site’s `customfield_` ids. The app lo
 | `RR Build ID` | text custom field | The build on the release and on each test report. Compared case-insensitively after trimming. |
 | `RR Test Result` | single-select custom field, options `Passed` and `Failed` | Anything else, including empty, is incomplete. |
 | `Release evidence` | issue link type. Inward **is evidenced by**, outward **evidences**. | A report evidences a release. The app follows either direction and ignores other link types. |
-| `RR Evidence Keys` | textarea custom field | Issue keys of reports the current user might not be allowed to open. |
+| `RR Evidence Keys` | textarea custom field | Optional. Extra report keys to check by hand. The app no longer depends on it to notice a hidden report. |
 | `rr-release` | label, and issue type **Release** when the seed can create it | Marks a release ticket. The panel ignores other issues. |
 | Fix versions | standard fix version | The project-page rollup only. |
 | Receipt and history | Forge key-value store (`storage:app`) | The seal. Not an issue property, because an editor of the issue could change a property. |
 
-Jira omits issue links that point at work the current user cannot see. Treating that as “no report” would hide a failure. `RR Evidence Keys` is the visible index of those keys. The app still fetches each key with `api.asUser()`. A 401, 403, or 404 becomes **Can't verify**. The field is not a copy of the result. A key you can open is evidence as well, so removing a report means removing the link and deleting its key from the field.
+Jira omits issue links that point at work the current user cannot see. Treating that as “no report” would hide a failure, so the app does not trust the issue’s link list alone. It reads the release’s **change history** as the person performing the check and replays every `Release evidence` link that was ever added or removed. A report that the history says is linked, and that the person cannot open (a 401, 403 or 404), becomes **Can't verify**. The app also asks Jira for the links with its own identity and treats any extra key the same way. Keys typed into `RR Evidence Keys` are checked too, but nothing has to be typed there: a report linked after setup is found from the history.
 
-A release is verified only when every one of those reports was readable, names this build, and passed. A stale report for another build has to be unlinked. That is deliberate: a receipt cannot call the release verified while a linked report disagrees.
+This was tested live: a release with a passing, readable report on the right build gained a second link to a report in a project the releaser cannot browse. The panel and the Done gate went to **Can't verify** and refused the move. Removing that link returned the release to its previous verdict. If the change history cannot be read in full, the release is **not verified** rather than assumed clean.
+
+A release is verified only when every report linked to it (including any that Jira hides from the person checking) was readable, names this build, and passed. A stale report for another build has to be unlinked. That is deliberate: a receipt cannot call the release verified while a linked report disagrees.
 
 ## Permissions
 
@@ -73,7 +91,20 @@ Category: **Apps for Software Teams**.
 
 The official rules (read 9 December 2026 from [codegeist2026.devpost.com/rules](https://codegeist2026.devpost.com/rules)) do not have a separate “Runs on Atlassian” prize. The bonus prizes are Best Agents (Rovo), Best app with Atlassian MCP, Best apps with Teamwork Graph, and Best Marketplace published app. This app does not enter those. It has no Rovo agent, no MCP tools, and no Teamwork Graph calls, because v1 has no AI and does not read or write anything outside Jira and Forge storage. Marketplace listing is a step for the machine that holds the Forge credentials, after `forge deploy` to production: [start sharing your app](https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app).
 
-What the rules do require, and what this app does: it is a Forge app, it installs into Jira, and the judges can run it from an installation link. The video script is `DEMO.md` and is under five minutes.
+What the rules do require, and what this app does: it is a Forge app, it installs into Jira, and the judges can run it from an installation link. The video script is `DEMO.md` and is under five minutes. The rules also require a public YouTube video under five minutes, an installation link, and instructions for every configuration step in a judge’s environment (the judge setup in `SUBMISSION.md`).
+
+### Distribution (what has to be switched on)
+
+Source: [Distribute your apps](https://developer.atlassian.com/platform/forge/distribute-your-apps/) and [Forge security](https://developer.atlassian.com/platform/forge/security/).
+
+- Distribution status must be **Sharing** (not “Not sharing”). With “Not sharing” only app contributors can install. “Sharing within organization” only works for admins in the app owner’s organization, so a judge on an unrelated site needs plain **Sharing**.
+- Deploy to the **production** environment first, then in the developer console open the app, **Distribution**, **Edit**, choose **Sharing**, choose **Jira** as the Atlassian app, save, and copy the installation link.
+- The installing person must be an admin of the target site.
+- The app must have no Marketplace license in its manifest and must not have been submitted to Marketplace, or the link is not available.
+- The gate uses offline user impersonation (`allowImpersonation: true` on `read:jira-work`). Forge only lets an app impersonate users who have access to the app. Under “Not sharing” that is contributors only, so a judge who is not a contributor would hit the gate’s fail-closed path. Under **Sharing**, users on the site where an admin installed the app are in scope. The panel itself uses online `asUser()` and does not depend on this.
+- The scopes (`read:jira-work`, `read:jira-user`, `storage:app`) are shown to the installing admin. Do not add scopes after judges have installed, because an admin must approve them again.
+- Generating a new installation link disables the old one. Do not do that after submitting.
+- Forge storage is per installation. A judge’s site starts with no seals.
 
 ## Commands
 
@@ -106,22 +137,30 @@ forge deploy --non-interactive -e production
 forge install --non-interactive --upgrade --site your-site.atlassian.net --product jira --environment production
 ```
 
-Then seed the fictional data. The token is a Jira API token for a site admin, not the Forge token:
+Then seed the fictional data. The token is a Jira API token for a site admin, not the Forge token. The seed needs only Node.js 22 and this repository (no `npm install`, no Forge CLI):
 
 ```bash
 export JIRA_BASE_URL=https://your-site.atlassian.net
 export JIRA_EMAIL=you@example.com
 export JIRA_API_TOKEN=your-jira-api-token
-forge environments list --non-interactive
-export FORGE_ENVIRONMENT_ID=<production Environment ID from that list>
 node scripts/seed.mjs
 ```
 
-`FORGE_ENVIRONMENT_ID` is what lets the seed attach the workflow validator. `forge register` and `forge deploy` have to have succeeded first, with `FORGE_EMAIL` and `FORGE_API_TOKEN` set, or `environments list` cannot see the app. If you skip the id, the seed still creates the tickets and prints the clicks that add **Release Receipt gate** to the Done transition.
+The seed finds the Release Receipt gate by asking Jira which Forge rules are installed on the site, so it works for a site that only used the install link. (If you do have the Forge CLI, `FORGE_ENVIRONMENT_ID` is used as a fallback.) The app has to be installed first. If it is not, the seed still creates the tickets and prints the clicks that add **Release Receipt gate** to the Done transition.
 
 Optional overrides if the keys are taken: `RELEASE_RECEIPT_PROJECT_KEY` (default `RCPT`) and `RELEASE_RECEIPT_HIDDEN_PROJECT_KEY` (default `RCPH`).
 
-The seed prints a browse URL for each demo ticket and writes `scripts/last-seed.json` (gitignored). It then runs the same verdict function as the app against the live issues and exits non-zero if a headline is wrong, or if the hidden report is still readable by the seeding account.
+The seed prints a browse URL for each demo ticket and writes `scripts/last-seed.json` (gitignored). It then runs the same verdict function as the app against the live issues and exits non-zero if a headline is wrong, or if the hidden report is still readable by the seeding account. It is safe to run again.
+
+### Repeating the demo
+
+```bash
+node scripts/demo-reset.mjs
+```
+
+With the same three variables, this puts the fictional demo back to its starting state: the checkout release linked to the 7b42 report, the payments release (the gate demo) linked to its passing report, every release in To Do, the hidden reports still linked and hidden, and field values as seeded. It deletes nothing. It cannot remove a seal, because only the panel can write to or remove one. Instead it comments on the payments report, which changes the report’s `updated` time, so an old seal reads as broken and the panel offers a new one. **Seal receipt** is always a person clicking the button.
+
+`node scripts/prove-hidden.mjs` is the live check for a hidden report added after setup. It links and unlinks a report in the locked project and prints the gate’s answer at each step.
 
 ## Tests
 
@@ -131,7 +170,7 @@ npm test
 
 With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e development` is the manifest and code lint. The `@forge/lint` engine used by that command reports no errors on this tree. The CLI will not start that engine until `FORGE_EMAIL` and `FORGE_API_TOKEN` are present.
 
-`npm test` covers the three live cases, unreadable and ambiguous evidence, a missing build, a failed report, no report, disagreeing reports, the receipt diff (result, build, updated time, link added, link removed), the gate (including “not a release ticket”), the fix-version rollup, and the workflow payload that adds the validator only to Done and Released.
+`npm test` covers the three live cases, history replay for hidden links, unreadable and ambiguous evidence, a missing build, a failed report, no report, disagreeing reports, the receipt diff (result, build, updated time, link added, link removed), the gate (including “not a release ticket”), the fix-version rollup, and the workflow payload that adds the validator only to Done and Released.
 
 ## Layout
 
@@ -141,7 +180,10 @@ With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e deve
 - `src/frontend/index.jsx` — the issue panel
 - `src/frontend/rollup.jsx` — fix versions in the project
 - `src/validator.js` — the workflow gate
+- `src/history.js` — replays the release’s change history to find evidence links Jira hides
 - `scripts/seed.mjs` — projects, fields, links, the hidden report, and the gate
+- `scripts/demo-reset.mjs` — puts the demo back to its starting state
+- `scripts/prove-hidden.mjs` — live proof for a hidden report added after setup
 
 ## Risks for a live proof
 
@@ -154,5 +196,6 @@ With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e deve
 - The rollup stops at 25 release tickets and says the list is incomplete.
 - Live run on a clean site (10 December 2026): deployed to production, installed, seeded, and the seed self-check passed for all six releases. The gate was attached to Done by REST and blocked RCPT-7 (different build), RCPT-7 again once verified but unsealed, and RCPT-8 (Can't verify).
 - On that site the account had no **Set Issue Security** permission, so the seed used the locked second project (`RCPH`) for the hidden report. The seed checks that permission first and does not change permission schemes it did not create.
+- A report added after setup in a project the releaser cannot browse is found from the change history (see above). Without that, Jira would drop the link and the release could look clean.
 - Jira’s v3 API returns the `RR Evidence Keys` paragraph field as an ADF document, so the app reads its text nodes. Writes from the seed are ADF too.
 - `GET /rest/api/3/field` leaves out custom fields that are not on a screen yet. The seed looks fields up with `/rest/api/3/field/search` so a re-run does not create duplicates.

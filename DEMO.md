@@ -1,53 +1,67 @@
 # Demo script
 
-Four minutes and thirty seconds. Record the Jira issue, not slides. Use the browse URLs the seed prints. Checkout is `labels = rr-id-checkout-release`. The matching report is `labels = rr-id-report-a91f`. Billing is `labels = rr-id-billing-release`.
+This release was approved. Then someone changed the test evidence. Release Receipt catches that change and blocks the Jira transition.
 
-Before record: the seed log says the hidden report is hidden, and the Release Receipt gate is on Done. If the gate is missing, add **Release Receipt gate** to that transition and publish. It allows issues that are not release tickets.
+Four minutes and thirty seconds. Record the Jira issues, not slides. Before every take, run `node scripts/demo-reset.mjs` (see the README). It puts the fictional site back in its starting state and prints the ticket URLs.
 
-## 0:00–0:20 Open
+Tickets used, all found by label: the payments release (`rr-id-payments-release`, linked to its own passing report `rr-id-report-payments`), the checkout release (`rr-id-checkout-release`, linked to the 7b42 report), the matching report (`rr-id-report-a91f`) and the billing release (`rr-id-billing-release`).
 
-Shot: the checkout release, panel in frame, RR Build ID `a91f` visible on the issue.
+Before you record, the seed log says the hidden report is hidden and the Release Receipt gate is on Done. If the gate is missing, add **Release Receipt gate** to the Done transition and publish.
 
-Narration: “Jira can say a release was approved. It cannot show that the tests ran on the build you are about to ship. Release Receipt checks that.”
+## 0:00–0:20 The claim
 
-## 0:20–1:05 Wrong build
+Shot: the payments release, panel in frame. Say the opening line as written, word for word:
 
-Shot: the panel headline **Not verified: tests ran on a different build**. Click the report key. Show RR Build ID `7b42` and RR Test Result Passed. Come back.
+“This release was approved. Then someone changed the test evidence. Release Receipt catches that change and blocks the Jira transition.”
 
-Narration: “This release is build a91f. The linked report passed, but it passed on 7b42. The panel names both fields. That is not a pass.”
+## 0:20–1:00 Seal a passing release
 
-## 1:05–1:50 Right build
+Shot: the panel headline **Verified**. The evidence card shows build a91f on the release and on the report. Click **Seal receipt**. Hold on the sealed receipt and the history line: who, when, report key, Passed, updated time.
 
-Shot: unlink the 7b42 report. Create a Release evidence link to the a91f report. Click **Check again**. The headline is **Verified**, and the evidence card shows a91f on both sides.
+Narration: “The linked report passed on the build we are shipping. Sealing writes the proof to Forge storage, not onto the issue: the build, the report, the result and the report’s last updated time.”
 
-Narration: “I’ll point the release at the report that actually covers a91f. Every linked report has to match. If I had left 7b42 linked, this would say the reports disagree.”
+## 1:00–1:30 The gate allows Done
 
-## 1:50–2:20 Seal
+Shot: transition the payments release to Done. It moves.
 
-Shot: click **Seal receipt**. Hold on the sealed receipt and the history line: name, time, report key, Passed, updated time.
+Narration: “The evidence matches the receipt, so the Release Receipt gate lets Done through.”
 
-Narration: “Verified is the check. Seal receipt writes the proof: build, report, result, and the report’s last updated time, stored in Forge, not on the issue.”
+## 1:30–2:20 The evidence changes
 
-## 2:20–3:05 Break the receipt
+Shot: move the release back to To Do. Open the payments report, change RR Test Result from Passed to Failed, save. Return to the release and click **Check again**. Headline **Receipt broken: evidence changed since verification**. The list shows the result and the new updated time.
 
-Shot: open the a91f report. Change RR Test Result from Passed to Failed. Save. Return. Click **Check again**. Headline **Receipt broken: evidence changed since verification**. The list shows the result and the new updated time.
+Narration: “Someone changes the report after the release was approved. The old seal is still there. Editing a ticket cannot rewrite it, and the panel lists what moved.”
 
-Narration: “I changed the result after the seal. The panel says the receipt is broken, and it lists what moved. The old seal is still there. Editing the ticket cannot rewrite it.”
+## 2:20–2:50 The gate blocks
 
-## 3:05–3:40 Gate
+Shot: transition the release to Done again. Hold on Jira’s error. The issue stays in To Do.
 
-Shot: transition the release to Done. Hold on Jira’s error. The issue does not move.
+Narration: “Done is blocked, with the same reason the panel shows. Release Receipt stopped the Jira transition.”
 
-Narration: “Done is blocked. The message is the same reason: Release Receipt blocked this transition, receipt broken. No intact receipt, no release.”
+## 2:50–3:20 Wrong build
 
-## 3:40–4:15 Can’t verify
+Shot: the checkout release, headline **Not verified: tests ran on a different build**. Click the report. It shows RR Build ID 7b42 and Passed.
 
-Shot: billing release. Headline **Can't verify**. Click the report key. Jira does not open it.
+Narration: “This release is build a91f. The linked report passed on 7b42. The panel names both values. That is not a pass.”
 
-Narration: “This report would be a pass on a91f if I could read it. I can’t, so this stays Can’t verify. Hidden evidence is never a pass.”
+## 3:20–3:50 Right build
 
-## 4:15–4:30 Close
+Shot: unlink the 7b42 report, link the a91f report with **Release evidence**, click **Check again**. Headline **Verified**.
 
-Shot: back on the checkout panel, the broken receipt still on screen.
+Narration: “Point the release at the report that covers a91f and it passes. If I had left 7b42 linked it would say the reports disagree.”
 
-Narration: “The build, the report, and the person who sealed it. If any of that changes, the release stops.”
+## 3:50–4:20 Can’t verify
+
+Shot: the billing release. Headline **Can't verify**. Click the report key. Jira does not open it.
+
+Narration: “This report would pass on a91f if I could read it. I can’t, so it stays Can’t verify. A report added later in a project I cannot browse does the same thing: the app finds the link in the release’s change history and refuses to call the release verified.”
+
+## 4:20–4:30 Close, with limits
+
+Narration: “Release Receipt checks recorded build ids and whether sealed evidence changed, and it blocks the Jira transition. It does not hash your build files or stop a deployment made outside Jira.”
+
+## Notes for the recording
+
+- Sealing is a person clicking **Seal receipt**. There is no other way to write a seal, so the take has to include the click.
+- If a take goes wrong, run `node scripts/demo-reset.mjs` and start again. The reset comments on the payments report, so an old seal reads as broken and the panel offers **Seal a new receipt**.
+- Do not reinstall the app between takes. Reinstalling wipes Forge storage and every seal.
