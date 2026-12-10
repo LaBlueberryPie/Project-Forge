@@ -191,23 +191,26 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
     return { ok: false, code: 'invalid', detail: 'No package bytes were provided to verify.' };
   }
   const digest = sha256Hex(packageBytes);
-  if (!bundle) {
-    return {
-      ok: false,
-      code: 'missing_attestation',
-      digest,
-      detail: 'No signed QA attestation was found for this package. Attach rr-qa.sigstore.json, or ship the demo attestation with the app.',
-    };
-  }
   // signerPolicy() returns null until PACKAGE_BINDING_READY and the expected
-  // workflow identity are set. Tests may pass an explicit policy to exercise
-  // offline Sigstore verification without flipping the ship flag.
+  // workflow identity are set. Prefer not_ready over missing_attestation so a
+  // present rr-ship.zip does not tell people to attach rr-qa while the ship
+  // flag is still off (attaching alone cannot go green). Tests may pass an
+  // explicit policy to exercise offline Sigstore verification without flipping
+  // the ship flag.
   if (!policy) {
     return {
       ok: false,
       code: 'not_ready',
       digest,
       detail: 'Package binding is not configured with a trusted GitHub Actions signer yet.',
+    };
+  }
+  if (!bundle) {
+    return {
+      ok: false,
+      code: 'missing_attestation',
+      digest,
+      detail: 'No signed QA attestation was found for this package. Attach rr-qa.sigstore.json, or ship the demo attestation with the app.',
     };
   }
 
@@ -369,10 +372,20 @@ export function extractStatement(bundle) {
  */
 export function packageBindingVerdict(result) {
   if (result?.ok) {
+    const digest = typeof result.digest === 'string' ? result.digest.trim() : '';
+    if (!digest) {
+      // A bound result without a digest cannot be shown or sealed safely.
+      return {
+        code: 'cant_verify_package',
+        headline: HEADLINES.cantVerify,
+        detail: 'The package about to ship could not be checked against signed QA evidence.',
+        tone: 'warning',
+      };
+    }
     return {
       code: 'package_bound',
       headline: null, // does not override a verified build-id verdict
-      detail: `Package bytes match the signed QA attestation (sha256:${result.digest.slice(0, 12)}…).`,
+      detail: `Package bytes match the signed QA attestation (sha256:${digest.slice(0, 12)}…).`,
       tone: 'success',
     };
   }

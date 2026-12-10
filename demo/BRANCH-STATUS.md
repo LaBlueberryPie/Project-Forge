@@ -82,3 +82,41 @@ The upgrade still needs Jonathon's one GitHub push before it can replace 2.15.0.
 - The not-configured detail no longer repeats the "Can't verify" headline.
 - Demo sequence notes that the gate only runs on a transition into Done, so move the issue
   back out of Done before trying again with package B.
+
+
+## Round 3 (0f6b48c)
+
+- `result=PASSED` with a non-array `failedTests` value is **Can't verify**.
+- Non–in-toto statement `_type` is rejected; the real GitHub fixture still uses Statement/v1.
+- Attachments field that is not a list is treated as no package (Can't verify when sealed).
+- Subject name is read from the matching subject object.
+
+## Round 4 (67a6396)
+
+- Sealed package digest comparison ignores hex case.
+- JSON error pages with BOM, leading whitespace, or array bodies are not hashed as the package.
+- Signer policy requires the workflow path to sit under the expected repository.
+- Package mismatch wins over an unreadable stored receipt.
+- Verified package note is not duplicated once a receipt is sealed.
+
+## Final polish (this round)
+
+- While `PACKAGE_BINDING_READY` is false, a present `rr-ship.zip` with no attestation yields
+  **Can't verify** / not configured — not “Attach rr-qa.sigstore.json” (attaching alone cannot
+  go green until the signer is configured).
+- The gate strips a leading “Can't verify” from package detail so the flag never says it twice.
+- A bound result that claims `ok` without a usable digest is **Can't verify**, not a crash.
+
+## Checks run (final polish)
+
+- `npm test` — 144 pass (was 139)
+- `npx eslint .` — clean
+- `forge lint -e development` — no issues
+- `npm run bundle-check` — pass
+- `npm run ui-check` — pass
+- Local QA: `EXPECTED_COMMIT=aa3c858…` against package A (PASSED) and B (FAILED)
+- Digests match `demo/packages/SHA256SUMS`
+- Regression vs `main` (`9f3dd4e`): panel + gate identical on no-package fixtures
+
+No production deploy, no reinstall, no new scopes, no Jira demo-data changes.
+The upgrade still needs Jonathon's one GitHub push before it can replace 2.15.0.

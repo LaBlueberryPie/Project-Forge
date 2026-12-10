@@ -283,7 +283,13 @@ export function gateDecision(presented) {
     presented.headline === HEADLINES.cantVerify
     && (presented.packageBinding?.requested || presented.sealedPackageMissing)
   ) {
-    const bits = [presented.headline, presented.detail];
+    // Headline already says Can't verify; drop that opening from detail when present
+    // so the flag does not say "Can't verify" twice (legacy details used to lead with it).
+    let detail = String(presented.detail || '').trim();
+    if (/^Can't verify[.!]\s*/i.test(detail)) {
+      detail = detail.replace(/^Can't verify[.!]\s*/i, '').trim();
+    }
+    const bits = [presented.headline, detail];
     const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
     return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
   }

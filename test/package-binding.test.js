@@ -135,9 +135,24 @@ test('verifyPackageQa says not_ready until the trusted signer is configured', ()
   assert.equal(result.code, 'not_ready');
 });
 
-test('verifyPackageQa says missing_attestation when bundle absent', () => {
+test('verifyPackageQa says not_ready when bundle absent and signer is not configured', () => {
   const result = verifyPackageQa({ packageBytes: Buffer.from('x'), bundle: null });
+  assert.equal(result.code, 'not_ready');
+  assert.match(result.detail, /not configured/i);
+  assert.doesNotMatch(result.detail, /Attach rr-qa/i);
+});
+
+test('verifyPackageQa says missing_attestation when bundle absent but signer policy is set', () => {
+  const result = verifyPackageQa({
+    packageBytes: Buffer.from('x'),
+    bundle: null,
+    policy: {
+      subjectAlternativeName: /^https:\/\/github\.com\/owner\/repo\/.+@refs\/.+$/,
+      extensions: { issuer: 'https://token.actions.githubusercontent.com' },
+    },
+  });
   assert.equal(result.code, 'missing_attestation');
+  assert.match(result.detail, /Attach rr-qa/i);
 });
 
 test('present: package B mismatch blocks even when Jira reports match', () => {
@@ -284,7 +299,7 @@ test('sealed then missing or untrusted package evidence is Can\'t verify (panel 
   for (const result of [
     { ok: false, code: 'missing_attestation', digest: digestA, detail: 'No signed QA attestation was found for this package.' },
     { ok: false, code: 'untrusted', digest: digestA, detail: 'The attestation is not trusted as a GitHub Actions signature for the expected workflow.' },
-    { ok: false, code: 'not_ready', digest: digestA, detail: "Can't verify. Package binding is not configured with a trusted GitHub Actions signer yet." },
+    { ok: false, code: 'not_ready', digest: digestA, detail: 'Package binding is not configured with a trusted GitHub Actions signer yet.' },
   ]) {
     const presented = present(releaseInput({
       reports,
