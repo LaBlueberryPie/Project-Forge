@@ -12,6 +12,13 @@ import { present } from './present.js';
 import { appendHistory, buildFingerprint } from './receipt.js';
 import { evidenceKeysFromHistory, evidencePhrases } from './history.js';
 import { groupRollup, mapLimit, shortReason } from './rollup.js';
+import {
+  findAttestationAttachment,
+  findPackageAttachment,
+  loadBundledDemoAttestation,
+  packageBindingRequested,
+  verifyPackageQa,
+} from './package-binding.js';
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
@@ -47,6 +54,7 @@ export async function loadRelease(issueKey, { accountId = null } = {}) {
   const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => readReport(ref, fieldIndex, accountId))) : [];
   const reports = reportsFromResponses(planned.items, responses, fieldIndex);
   const stored = draft.isRelease && issue.id ? await readStored(issue.id) : { receipt: null, history: [], storageError: false };
+  const packageBinding = draft.isRelease ? await readPackageBinding(issue, accountId) : null;
   return releaseInput({
     issue,
     fieldIndex,
@@ -56,7 +64,58 @@ export async function loadRelease(issueKey, { accountId = null } = {}) {
     storageError: stored.storageError,
     extraRefs: found.refs,
     historyError: found.error,
+    packageBinding,
   });
+}
+
+/**
+ * When rr-ship.zip is attached, hash its bytes and check them against a
+ * GitHub-signed QA attestation (attachment rr-qa.sigstore.json, or the bundled
+ * demo attestation). Uses redirect=false so the download stays on requestJira
+ * with no external egress. Releases without that attachment are unchanged.
+ */
+async function readPackageBinding(issue, accountId) {
+  const attachments = issue?.fields?.attachment || [];
+  if (!packageBindingRequested(attachments)) return { requested: false };
+  const pack = findPackageAttachment(attachments);
+  try {
+    const bytes = await downloadAttachment(pack.id, accountId);
+    if (!bytes) {
+      return {
+        requested: true,
+        result: { ok: false, code: 'invalid', detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' },
+      };
+    }
+    let bundle = null;
+    const att = findAttestationAttachment(attachments);
+    if (att?.id) {
+      const raw = await downloadAttachment(att.id, accountId);
+      if (raw) {
+        try { bundle = JSON.parse(Buffer.from(raw).toString('utf8')); }
+        catch { return { requested: true, result: { ok: false, code: 'invalid', detail: 'rr-qa.sigstore.json could not be parsed as JSON.' } }; }
+      }
+    }
+    if (!bundle) bundle = loadBundledDemoAttestation();
+    return { requested: true, result: verifyPackageQa({ packageBytes: bytes, bundle }), packageFilename: pack.filename };
+  } catch (error) {
+    console.warn(`[release-receipt] package binding read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
+    return {
+      requested: true,
+      result: { ok: false, code: 'invalid', detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' },
+    };
+  }
+}
+
+async function downloadAttachment(attachmentId, accountId) {
+  if (!attachmentId) return null;
+  const response = await jira(route`/rest/api/3/attachment/content/${attachmentId}?redirect=false`, {
+    headers: { Accept: '*/*' },
+  }, accountId);
+  if (!response.ok) {
+    console.warn(`[release-receipt] attachment download failed: HTTP ${response.status}`);
+    return null;
+  }
+  return Buffer.from(await response.arrayBuffer());
 }
 
 export async function sealRelease(issueKey, accountId) {
@@ -74,6 +133,7 @@ export async function sealRelease(issueKey, accountId) {
       displayName: myself?.displayName || accountId || 'Unknown user',
     },
     sealedAt: new Date().toISOString(),
+    packageDigest: loaded.packageBinding?.result?.ok ? loaded.packageBinding.result.digest : null,
   });
   const history = appendHistory(loaded.history, fingerprint);
   try {
@@ -132,6 +192,7 @@ async function rollupRow(issue, fieldIndex, shared) {
     const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => reportReads.get(ref))) : [];
     const reports = reportsFromResponses(planned.items, responses, fieldIndex);
     const stored = await storedP;
+    const packageBinding = draft.isRelease ? await readPackageBinding(issue, null) : null;
     const presented = present(releaseInput({
       issue,
       fieldIndex,
@@ -141,6 +202,7 @@ async function rollupRow(issue, fieldIndex, shared) {
       storageError: stored.storageError,
       extraRefs: found.refs,
       historyError: found.error,
+      packageBinding,
     }));
     return {
       key: presented.release.key,

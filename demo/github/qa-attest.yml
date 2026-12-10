@@ -1,0 +1,79 @@
+# GitHub Actions workflow that builds package A and issues a signed QA
+# (test-result) attestation bound to its exact bytes.
+#
+# Public repositories: artifact attestations are free on all current GitHub plans.
+# Private/internal: requires GitHub Enterprise Cloud.
+#
+# One-shot for Jonathon:
+#   1. Create a public repo (e.g. staticsignal/release-receipt-demo).
+#   2. Copy this file to .github/workflows/qa-attest.yml
+#   3. Copy demo/packages/build-packages.mjs (or the packages/ folder contents
+#      via the build step below) into the repo.
+#   4. Push to main. The workflow builds package A, writes a test-result
+#      predicate with result=PASSED, and runs actions/attest@v4.
+#   5. Download the attestation:
+#        gh attestation download dist/package-a.zip -R OWNER/REPO \
+#          --predicate-type https://in-toto.io/attestation/test-result/v0.1
+#      or from the Actions run artifacts / created_attestation_paths.txt.
+#   6. Save the Sigstore bundle as:
+#        app/src/trust/demo-qa.sigstore.json
+#      and set in app/src/trust/policy.js:
+#        PACKAGE_BINDING_READY = true
+#        EXPECTED_REPO = 'OWNER/REPO'
+#        EXPECTED_WORKFLOW_PATH = 'OWNER/REPO/.github/workflows/qa-attest.yml'
+
+name: qa-attest
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  attestations: write
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build package A and package B from the same commit
+        run: node demo/build-packages.mjs
+
+      - name: Write in-toto test-result predicate for package A
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const predicate = {
+            result: 'PASSED',
+            configuration: [
+              { name: 'build_setting', uri: 'release' },
+              { name: 'suite', uri: 'demo-qa' },
+            ],
+            url: `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
+            passedTests: ['build-info-present', 'commit-matches', 'smoke-export'],
+            warnedTests: [],
+            failedTests: [],
+          };
+          fs.mkdirSync('dist', { recursive: true });
+          fs.writeFileSync('dist/test-result.json', JSON.stringify(predicate, null, 2));
+          NODE
+
+      - name: Attest that package A passed QA
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/package-a.zip
+          predicate-type: https://in-toto.io/attestation/test-result/v0.1
+          predicate-path: dist/test-result.json
+
+      - name: Upload packages for the Jira demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-packages
+          path: |
+            dist/package-a.zip
+            dist/package-b.zip
+            dist/SHA256SUMS

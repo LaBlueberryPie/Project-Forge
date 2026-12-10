@@ -4,3 +4,6 @@ node_modules/
 scripts/last-seed.json
 *.log
 dist/
+
+# Large downloaded fixtures (digests kept instead)
+fixtures/attestations/*.tar.gz

@@ -8,7 +8,7 @@ import {
   normalizeResult,
 } from './model.js';
 
-export function buildFingerprint({ release, reports, verifier, sealedAt }) {
+export function buildFingerprint({ release, reports, verifier, sealedAt, packageDigest = null }) {
   return {
     version: 1,
     releaseIssueId: String(release.id),
@@ -17,6 +17,7 @@ export function buildFingerprint({ release, reports, verifier, sealedAt }) {
     resultFieldName: RESULT_FIELD_NAME,
     buildId: normalizeBuild(release.buildRaw),
     buildRaw: displayText(release.buildRaw),
+    packageDigest: packageDigest || null,
     reports: reports
       .map((report) => ({
         id: String(report.id),
@@ -72,6 +73,16 @@ export function compareReceipt(receipt, current) {
     changes.push({
       text: `Release ${BUILD_FIELD_NAME} changed from ${show(receipt.buildRaw)} to ${show(current.buildRaw)}.`,
     });
+  }
+  if (receipt.packageDigest) {
+    const nowDigest = current.packageDigest || null;
+    if (nowDigest !== receipt.packageDigest) {
+      changes.push({
+        text: nowDigest
+          ? `Package digest changed from sha256:${receipt.packageDigest.slice(0, 12)}… to sha256:${nowDigest.slice(0, 12)}….`
+          : `Package digest sha256:${receipt.packageDigest.slice(0, 12)}… is no longer present on the release.`,
+      });
+    }
   }
   if (receipt.buildFieldName && receipt.buildFieldName !== BUILD_FIELD_NAME) {
     changes.push({

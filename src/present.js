@@ -2,6 +2,7 @@ import { HEADLINES, displayText, formatStamp, normalizeBuild } from './model.js'
 import { classifyReport, decideLive } from './verdict.js';
 import { compareReceipt, isWellFormedReceipt } from './receipt.js';
 import { agree, joinNames } from './grammar.js';
+import { packageBindingVerdict } from './package-binding.js';
 
 /**
  * Turn a release, the reports the current user could (or could not) read, and
@@ -51,11 +52,31 @@ export function present(input) {
     return cantVerify(release, model, input, unreadableDetail(reports), reports, input.receipt ? 'unconfirmable' : 'none');
   }
 
-  const live = decideLive({
+  let live = decideLive({
     releaseBuildRaw: input.release?.buildRaw,
     reports,
     evidenceIndexOk: Boolean(input.fields?.evidence?.ok),
   });
+
+  // Optional package binding: when rr-ship.zip is attached, the build-id match
+  // is not enough. The signed QA attestation must name these exact bytes.
+  let packageNote = null;
+  if (input.packageBinding?.requested) {
+    const bound = packageBindingVerdict(input.packageBinding.result);
+    if (bound.code === 'package_mismatch') {
+      live = { code: 'package_mismatch', headline: bound.headline, detail: bound.detail, tone: bound.tone };
+    } else if (bound.code === 'cant_verify_package') {
+      live = { code: 'cant_verify', headline: bound.headline, detail: bound.detail, tone: bound.tone };
+    } else if (bound.code === 'package_bound' && live.code === 'verified') {
+      packageNote = bound.detail;
+      live = { ...live, detail: `${live.detail} ${bound.detail}` };
+    } else if (bound.code === 'package_bound' && live.code !== 'verified') {
+      // Package matches, but the Jira report check already failed — keep that failure.
+      packageNote = bound.detail;
+    } else if (live.code === 'verified') {
+      // Package was requested but did not bind; already handled above.
+    }
+  }
 
   if (input.receipt && !isWellFormedReceipt(input.receipt)) {
     return cantVerify(
@@ -74,6 +95,9 @@ export function present(input) {
     const compared = compareReceipt(input.receipt, {
       buildRaw: input.release?.buildRaw,
       reports,
+      packageDigest: input.packageBinding?.requested
+        ? (input.packageBinding?.result?.ok ? input.packageBinding.result.digest : null)
+        : null,
     });
     if (!compared.intact || live.code !== 'verified') {
       receiptState = 'broken';
@@ -85,10 +109,11 @@ export function present(input) {
   }
 
   if (receiptState === 'broken') {
-    const canSeal = live.code === 'verified';
+    const canSeal = live.code === 'verified' && (!input.packageBinding?.requested || input.packageBinding?.result?.ok);
     return finish({
       isRelease: true,
       headline: HEADLINES.receiptBroken,
+      packageBinding: input.packageBinding || null,
       detail: canSeal
         ? 'The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.'
         : `The sealed receipt no longer matches the evidence. The live check is: ${live.headline}`,
@@ -105,7 +130,8 @@ export function present(input) {
     });
   }
 
-  const canSeal = live.code === 'verified' && receiptState === 'none';
+  const packageOk = !input.packageBinding?.requested || input.packageBinding?.result?.ok;
+  const canSeal = live.code === 'verified' && receiptState === 'none' && packageOk;
   return finish({
     isRelease: true,
     headline: live.headline,
@@ -119,9 +145,12 @@ export function present(input) {
     receipt: input.receipt ? receiptCard(input.receipt) : null,
     history: historyCards(input.history),
     model,
+    packageBinding: input.packageBinding || null,
     note: canSeal
-      ? 'Seal a receipt to record the build, the report, the result, and the report’s last updated time. The release gate blocks Done until that receipt exists and still matches.'
-      : null,
+      ? (packageNote
+        ? `Seal a receipt to record the build, the report, the package digest, and the report’s last updated time. ${packageNote} The release gate blocks Done until that receipt exists and still matches.`
+        : 'Seal a receipt to record the build, the report, the result, and the report’s last updated time. The release gate blocks Done until that receipt exists and still matches.')
+      : (packageNote || null),
   });
 }
 
@@ -196,6 +225,7 @@ function finish(parts) {
     && parts.receiptState !== 'broken'
     && parts.receiptState !== 'unconfirmable';
   return {
+    packageBinding: parts.packageBinding || null,
     ...parts,
     tone: success ? 'success' : toneFor(parts.headline),
     appearance: success ? 'success' : appearanceFor(parts.headline),

@@ -20,6 +20,7 @@ export const HEADLINES = {
   disagree: 'Not verified: linked reports disagree',
   cantVerify: "Can't verify",
   receiptBroken: 'Receipt broken: evidence changed since verification',
+  packageMismatch: 'Not verified: signed QA evidence belongs to a different package',
   notRelease: 'Not a release ticket',
 };
 

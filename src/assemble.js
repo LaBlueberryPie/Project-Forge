@@ -11,7 +11,7 @@ export function issueFieldIds(fieldIndex) {
   const custom = [fieldIndex?.build, fieldIndex?.result, fieldIndex?.evidence]
     .filter((field) => field?.ok && /^customfield_\d+$/.test(String(field.id)))
     .map((field) => field.id);
-  return ['summary', 'issuetype', 'labels', 'issuelinks', 'updated', 'fixVersions', 'status', ...custom];
+  return ['summary', 'issuetype', 'labels', 'issuelinks', 'attachment', 'updated', 'fixVersions', 'status', ...custom];
 }
 
 export function planFromIssue(issue, fieldIndex, extraRefs = []) {
@@ -41,6 +41,7 @@ export function releaseInput({
   storageError = false,
   extraRefs = [],
   historyError = null,
+  packageBinding = null,
 }) {
   if (storageError || readError || !issue) {
     return {
@@ -75,6 +76,7 @@ export function releaseInput({
       summary: issue.fields?.summary || '',
       buildRaw: fieldIndex?.build?.ok ? readField(issue.fields, fieldIndex.build.id) : null,
       fixVersions: (issue.fields?.fixVersions || []).map((version) => version.name).filter(Boolean),
+      attachments: issue.fields?.attachment || [],
     },
     fields: fieldIndex,
     historyError: historyError || null,
@@ -82,6 +84,7 @@ export function releaseInput({
     reports,
     receipt: receipt || null,
     history: history || [],
+    packageBinding,
   };
 }
 
