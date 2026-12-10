@@ -28,6 +28,13 @@ function getVerifier() {
   return verifierSingleton;
 }
 
+/** Lowercase 64-char hex SHA-256, or '' when the value is not a SHA-256 digest. */
+export function normalizeSha256Digest(value) {
+  if (typeof value !== 'string') return '';
+  const hex = value.trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : '';
+}
+
 export function sha256Hex(bytes) {
   return createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 }
@@ -198,7 +205,7 @@ export function verifyPackageQa({ packageBytes, bundle, policy = signerPolicy() 
       ok: false,
       code: 'not_ready',
       digest,
-      detail: "Can't verify. Package binding is not configured with a trusted GitHub Actions signer yet.",
+      detail: 'Package binding is not configured with a trusted GitHub Actions signer yet.',
     };
   }
 
@@ -257,23 +264,32 @@ export function evaluateStatement(statement, packageDigestHex) {
     };
   }
   const predicate = statement.predicate || {};
-  const result = String(predicate.result || '').toUpperCase();
-  if (result !== 'PASSED') {
+  const result = String(predicate.result || '').trim().toUpperCase();
+  const failedTests = Array.isArray(predicate.failedTests) ? predicate.failedTests.filter((name) => String(name || '').trim()) : [];
+  if (result !== 'PASSED' || failedTests.length > 0) {
+    const why = result !== 'PASSED'
+      ? `result=${predicate.result || 'missing'}`
+      : `result=PASSED but failedTests lists ${failedTests.join(', ')}`;
     return {
       ok: false,
       code: 'qa_failed',
       digest: packageDigestHex,
-      detail: `The signed QA attestation does not say the package passed (result=${predicate.result || 'missing'}).`,
+      detail: `The signed QA attestation does not say the package passed (${why}).`,
     };
   }
   const subjects = Array.isArray(statement.subject) ? statement.subject : [];
-  const match = subjects.find((subject) => subject?.digest?.sha256 === packageDigestHex);
+  const attested = subjects
+    .map((subject) => normalizeSha256Digest(subject?.digest?.sha256))
+    .filter(Boolean);
+  const packageNorm = normalizeSha256Digest(packageDigestHex);
+  const match = packageNorm && attested.find((digest) => digest === packageNorm);
   if (!match) {
-    const attested = subjects.map((subject) => subject?.digest?.sha256).filter(Boolean);
-    if (subjects.length && attested.length === 0) {
+    // No usable sha256 subject: we cannot say the evidence belongs to another
+    // package, only that these bytes cannot be matched. Can't verify.
+    if (attested.length === 0) {
       return {
         ok: false,
-        code: 'digest_mismatch',
+        code: 'no_sha256',
         detail: 'The signed QA attestation has no sha256 subject digest, so the package bytes cannot be matched.',
         digest: packageDigestHex,
         packageDigest: packageDigestHex,

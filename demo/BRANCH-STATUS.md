@@ -72,3 +72,13 @@ this upgrade for the Codegeist submission.
 
 No production deploy, no reinstall, no new scopes, no Jira demo-data changes.
 The upgrade still needs Jonathon's one GitHub push before it can replace 2.15.0.
+
+## Review polish (after 3fa4a95)
+
+- An attestation whose subjects have no usable sha256 digest is **Can't verify**, not
+  "belongs to a different package". A real digest mismatch still uses the different-package headline.
+- SHA-256 subject digests compare case-insensitively (hex).
+- `result=PASSED` with a non-empty `failedTests` list is **Can't verify**.
+- The not-configured detail no longer repeats the "Can't verify" headline.
+- Demo sequence notes that the gate only runs on a transition into Done, so move the issue
+  back out of Done before trying again with package B.

@@ -34,7 +34,8 @@ This is the sharper story: the signed QA evidence is still valid, but it belongs
 to the wrong package.
 
 1. Attach **package A** as `rr-ship.zip`. Panel shows **Verified**. Seal the receipt.
-2. Transition to Done → allowed.
+2. Transition to Done → allowed. The gate only runs on a transition into Done,
+   so move the issue back out of Done before the next attempt.
 3. Remove A. Attach **package B** as `rr-ship.zip` (same commit, different build settings).
 4. Panel and gate show **Not verified: signed QA evidence belongs to a different package**.
    What changed includes a line like:

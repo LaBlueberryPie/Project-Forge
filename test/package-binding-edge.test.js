@@ -110,7 +110,7 @@ test('subject digest with only sha512 (no sha256) fails closed with a clear deta
     predicate: { result: 'PASSED' },
   }, digestA);
   assert.equal(evaluated.ok, false);
-  assert.equal(evaluated.code, 'digest_mismatch');
+  assert.equal(evaluated.code, 'no_sha256');
   assert.match(evaluated.detail, /no sha256 subject digest/i);
   assert.doesNotMatch(evaluated.detail, /belongs to a different package/);
 });
@@ -240,4 +240,69 @@ test('attestation download rejects redirects and 401 like the package path', () 
 test('load.js checks downloaded size against Jira metadata', () => {
   const source = readFileSync(join(root, 'src/load.js'), 'utf8');
   assert.match(source, /assessDownloadedPackageSize\(bytes, pack\.size\)/);
+});
+
+test('sha256 subject digest matches regardless of hex case', () => {
+  const evaluated = evaluateStatement({
+    subject: [{ digest: { sha256: digestA.toUpperCase() } }],
+    predicateType: QA_PREDICATE_TYPE,
+    predicate: { result: 'PASSED' },
+  }, digestA);
+  assert.equal(evaluated.ok, true);
+});
+
+test('attestation with no sha256 subject is Can\'t verify, not a different-package verdict', () => {
+  for (const subject of [[], [{ digest: { sha512: 'ab'.repeat(64) } }], [{ digest: { sha256: 'not-a-digest' } }]]) {
+    const evaluated = evaluateStatement({
+      subject,
+      predicateType: QA_PREDICATE_TYPE,
+      predicate: { result: 'PASSED' },
+    }, digestA);
+    assert.equal(evaluated.ok, false);
+    assert.equal(evaluated.code, 'no_sha256');
+    const presented = present(releaseInput({
+      reports,
+      packageBinding: { requested: true, result: evaluated },
+    }));
+    assert.equal(presented.headline, HEADLINES.cantVerify);
+    assert.doesNotMatch(presented.headline, /different package/i);
+    assert.equal(gateDecision(presented).result, false);
+    assert.doesNotMatch(gateDecision(presented).errorMessage, /different package/i);
+  }
+});
+
+test('PASSED that also lists failed tests is Can\'t verify', () => {
+  const evaluated = evaluateStatement({
+    subject: [{ digest: { sha256: digestA } }],
+    predicateType: QA_PREDICATE_TYPE,
+    predicate: { result: 'PASSED', failedTests: ['smoke-export'] },
+  }, digestA);
+  assert.equal(evaluated.ok, false);
+  assert.equal(evaluated.code, 'qa_failed');
+  const presented = present(releaseInput({
+    reports,
+    packageBinding: { requested: true, result: evaluated },
+  }));
+  assert.equal(presented.headline, HEADLINES.cantVerify);
+  assert.equal(gateDecision(presented).result, false);
+});
+
+test('not-ready package detail does not repeat the Can\'t verify headline', () => {
+  const presented = present(releaseInput({
+    reports,
+    packageBinding: {
+      requested: true,
+      result: {
+        ok: false,
+        code: 'not_ready',
+        detail: 'Package binding is not configured with a trusted GitHub Actions signer yet.',
+        digest: digestA,
+      },
+    },
+  }));
+  assert.equal(presented.headline, HEADLINES.cantVerify);
+  assert.doesNotMatch(presented.detail, /^Can't verify\./);
+  const gate = gateDecision(presented);
+  assert.equal(gate.result, false);
+  assert.equal((gate.errorMessage.match(/Can't verify/g) || []).length, 1);
 });
