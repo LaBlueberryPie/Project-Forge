@@ -174,18 +174,29 @@ With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e deve
 
 `npm test` covers the three live cases, history replay for hidden links, unreadable and ambiguous evidence, a missing build, a failed report, no report, disagreeing reports, the receipt diff (result, build, updated time, link added, link removed), the gate (including “not a release ticket”), the fix-version rollup, and the workflow payload that adds the validator only to Done and Released.
 
+### UI render check
+
+```bash
+npm run ui-check
+```
+
+Needs Chrome or Chromium. It bundles the real `src/frontend/index.jsx` and `rollup.jsx` with esbuild and loads them in headless Chrome twice: once with simple stand-ins for the UI Kit components, and once with the real `@forge/react` reconciler and a fake Jira host that answers `invoke` and collects the document UI Kit would send to Jira. Resolver data comes from the real `present()` function. It checks the different-build, verified and Can't verify panels, the project page, and the error states for a resolver that throws or never answers.
+
 ## Layout
 
 - `src/verdict.js`, `src/receipt.js`, `src/present.js` — the rules, with no Jira client
 - `src/evidence.js`, `src/assemble.js` — turn Jira JSON into those inputs
 - `src/load.js` — `api.asUser()` reads, Forge storage for the seal
-- `src/frontend/index.jsx` — the issue panel
+- `src/frontend/index.jsx` — the issue panel (UI Kit entry; it must end with `ForgeReconciler.render`)
+- `src/frontend/call.js` — `invoke()` with a 25-second deadline, so a failed or silent resolver shows an error instead of loading forever
+- `src/frontend/reconciler.js` — finds `ForgeReconciler` whichever way the bundler resolves the CommonJS default
 - `src/frontend/rollup.jsx` — fix versions in the project
 - `src/validator.js` — the workflow gate
 - `src/history.js` — replays the release’s change history to find evidence links Jira hides
 - `scripts/seed.mjs` — projects, fields, links, the hidden report, and the gate
 - `scripts/demo-reset.mjs` — puts the demo back to its starting state
 - `scripts/prove-hidden.mjs` — live proof for a hidden report added after setup
+- `scripts/ui-check/` — headless render check of both UI entries (`npm run ui-check`)
 
 ## Risks for a live proof
 
@@ -200,5 +211,6 @@ With Forge credentials set, `FORGE_DISABLE_ANALYTICS=true npx forge lint -e deve
 - Second site (staticsignaljudge, fresh, installed through the public install link, 10 December 2026): the first seed run stopped with `POST /rest/api/3/permissionscheme -> 400 Group 'rr-release-receipt-locked' does not exist`. The empty group was only created on the issue-security path, which a fresh site skips, and the test site already had the group from earlier. The seed now creates the group before it builds the locked permission scheme. The re-run completed, and the gate was attached to Done by the seed.
 - On that site the account had no **Set Issue Security** permission, so the seed used the locked second project (`RCPH`) for the hidden report. The seed checks that permission first and does not change permission schemes it did not create.
 - A report added after setup in a project the releaser cannot browse is found from the change history (see above). Without that, Jira would drop the link and the release could look clean.
+- Until version 2.8.0 the panel and project page never rendered: the UI Kit entry files exported a component but never called `ForgeReconciler.render`, so Jira showed its loading skeleton forever. The gate, which has no UI, was unaffected. `npm run ui-check` now guards this.
 - Jira’s v3 API returns the `RR Evidence Keys` paragraph field as an ADF document, so the app reads its text nodes. Writes from the seed are ADF too.
 - `GET /rest/api/3/field` leaves out custom fields that are not on a screen yet. The seed looks fields up with `/rest/api/3/field/search` so a re-run does not create duplicates.

@@ -59,6 +59,7 @@ The first live run on a clean site worked for the three cases and for the gate�
 - The seeding account had no Set Issue Security permission. The seed checks that permission and, when it is missing, uses a locked second project instead of changing schemes it did not create.
 - Attaching the Forge validator needs the workflow search to expand transitions, the project’s workflow scheme read from `values[0]`, and the update validation body wrapped in `{ payload }`.
 - Jira hides links to issues you cannot read, and a first fix that relied on a hand-kept field (`RR Evidence Keys`) missed a report added later. The app now replays the release’s change history and was proved live: a hidden second report blocked Done, and unlinking it returned the previous verdict.
+- The first real browser view showed Jira’s loading skeleton forever on the panel and the project page. The UI Kit entries exported a component but never called `ForgeReconciler.render`, so nothing was ever sent to Jira. Every earlier check had gone through REST and the gate, which do not use the UI. The entries now render, a resolver error or a 25-second silence shows a visible error, and a headless check renders both surfaces through the real UI Kit reconciler.
 - A workflow validator has no user session. `api.asUser()` threw, and every transition was blocked as **Can't verify**, including work that was not a release. The gate now uses offline impersonation of `event.user.accountId`.
 
 ## Accomplishments

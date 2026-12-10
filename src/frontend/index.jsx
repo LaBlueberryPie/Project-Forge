@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { invoke } from '@forge/bridge';
 import {
   Box,
   Button,
@@ -18,6 +17,8 @@ import {
   useProductContext,
   xcss,
 } from '@forge/react';
+import { call, describeError } from './call.js';
+import { renderRoot } from './reconciler.js';
 
 const evidenceCard = xcss({
   backgroundColor: 'color.background.neutral',
@@ -30,17 +31,22 @@ const ReceiptPanel = () => {
   const siteUrl = context?.siteUrl || '';
   const [reload, setReload] = useState(0);
   const [sealing, setSealing] = useState(false);
-  const [state, setState] = useState({ phase: 'loading', receipt: null, sealError: null });
+  const [state, setState] = useState({ phase: 'loading', receipt: null, sealError: null, error: null });
 
   useEffect(() => {
     let cancelled = false;
     setState((current) => ({ ...current, phase: 'loading', sealError: null }));
-    invoke('getReceipt')
+    call('getReceipt')
       .then((receipt) => {
-        if (!cancelled) setState({ phase: 'ready', receipt, sealError: null });
+        if (cancelled) return;
+        if (!receipt || typeof receipt !== 'object') {
+          setState((current) => ({ ...current, phase: 'error', error: 'The app returned no verdict.' }));
+        } else {
+          setState({ phase: 'ready', receipt, sealError: null, error: null });
+        }
       })
-      .catch(() => {
-        if (!cancelled) setState((current) => ({ ...current, phase: 'error' }));
+      .catch((error) => {
+        if (!cancelled) setState((current) => ({ ...current, phase: 'error', error: describeError(error) }));
       });
     return () => {
       cancelled = true;
@@ -50,7 +56,7 @@ const ReceiptPanel = () => {
   const seal = useCallback(async () => {
     setSealing(true);
     try {
-      const result = await invoke('sealReceipt');
+      const result = await call('sealReceipt');
       if (result?.presented) {
         setState({
           phase: 'ready',
@@ -60,8 +66,8 @@ const ReceiptPanel = () => {
       } else {
         setState((current) => ({ ...current, sealError: 'The receipt was not sealed.' }));
       }
-    } catch {
-      setState((current) => ({ ...current, sealError: 'The receipt was not sealed.' }));
+    } catch (error) {
+      setState((current) => ({ ...current, sealError: `The receipt was not sealed. ${describeError(error)}` }));
     } finally {
       setSealing(false);
     }
@@ -83,7 +89,8 @@ const ReceiptPanel = () => {
     return (
       <Stack space="space.150">
         <SectionMessage appearance="warning" title="Can't verify">
-          <Text>Jira could not be read, so this release cannot be verified.</Text>
+          <Text>Release Receipt could not load this release, so it cannot be verified.</Text>
+          {state.error ? <Text>{`Details: ${state.error}`}</Text> : null}
         </SectionMessage>
         <Button appearance="subtle" onClick={checkAgain}>Check again</Button>
       </Stack>
@@ -109,6 +116,7 @@ const ReceiptPanel = () => {
       {state.phase === 'error' ? (
         <SectionMessage appearance="warning" title="Can't verify">
           <Text>The latest check failed. The verdict above is the previous result.</Text>
+          {state.error ? <Text>{`Details: ${state.error}`}</Text> : null}
         </SectionMessage>
       ) : null}
       {receipt.isRelease ? <ReleaseBody receipt={receipt} siteUrl={siteUrl} /> : null}
@@ -199,3 +207,11 @@ const IssueLink = ({ siteUrl, issueKey }) => (
 );
 
 export default ReceiptPanel;
+
+// UI Kit only shows something once the entry module hands its root to the reconciler.
+// Without this call Jira keeps its loading skeleton forever.
+renderRoot(
+  <React.StrictMode>
+    <ReceiptPanel />
+  </React.StrictMode>,
+);

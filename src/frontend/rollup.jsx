@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { invoke } from '@forge/bridge';
 import {
   Box,
   Heading,
@@ -13,6 +12,8 @@ import {
   useProductContext,
   xcss,
 } from '@forge/react';
+import { call, describeError } from './call.js';
+import { renderRoot } from './reconciler.js';
 
 const rowCard = xcss({
   backgroundColor: 'color.background.neutral',
@@ -23,16 +24,16 @@ const rowCard = xcss({
 const RollupPage = () => {
   const context = useProductContext();
   const siteUrl = context?.siteUrl || '';
-  const [state, setState] = useState({ phase: 'loading', rollup: null });
+  const [state, setState] = useState({ phase: 'loading', rollup: null, error: null });
 
   useEffect(() => {
     let cancelled = false;
-    invoke('getRollup')
+    call('getRollup')
       .then((rollup) => {
-        if (!cancelled) setState({ phase: 'ready', rollup });
+        if (!cancelled) setState({ phase: 'ready', rollup, error: null });
       })
-      .catch(() => {
-        if (!cancelled) setState({ phase: 'error', rollup: null });
+      .catch((error) => {
+        if (!cancelled) setState({ phase: 'error', rollup: null, error: describeError(error) });
       });
     return () => {
       cancelled = true;
@@ -52,6 +53,7 @@ const RollupPage = () => {
     return (
       <SectionMessage appearance="warning" title="Can't verify">
         <Text>Release tickets could not be read.</Text>
+        {state.error ? <Text>{`Details: ${state.error}`}</Text> : null}
       </SectionMessage>
     );
   }
@@ -112,3 +114,10 @@ const RollupPage = () => {
 };
 
 export default RollupPage;
+
+// UI Kit only shows something once the entry module hands its root to the reconciler.
+renderRoot(
+  <React.StrictMode>
+    <RollupPage />
+  </React.StrictMode>,
+);
