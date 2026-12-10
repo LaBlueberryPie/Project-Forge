@@ -218,7 +218,14 @@ export function gateDecision(presented) {
   }
   // Wrong package (sealed or not): keep the different-package story, not "Receipt broken".
   if (presented.liveCode === 'package_mismatch' || presented.headline === HEADLINES.packageMismatch) {
-    const bits = [presented.headline, presented.detail, ...(presented.changes || []).map((change) => change.text)];
+    // The headline already says the evidence belongs to a different package; drop the detail's
+    // opening sentence when it repeats that, so the flag does not say it twice.
+    let detail = String(presented.detail || '').trim();
+    const repeat = 'The signed QA evidence belongs to a different package.';
+    if (detail.startsWith(repeat) && /different package/i.test(presented.headline || '')) {
+      detail = detail.slice(repeat.length).trim();
+    }
+    const bits = [presented.headline, detail, ...(presented.changes || []).map((change) => change.text)];
     const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
     return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
   }
