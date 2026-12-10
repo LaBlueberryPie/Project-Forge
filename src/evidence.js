@@ -78,7 +78,7 @@ function findExisting(index, item) {
  * RR Evidence Keys. Jira omits links to issues the current user cannot see, so
  * the field is what stops a hidden report looking like "no report".
  */
-export function planEvidence({ issueId, links, evidenceText }) {
+export function planEvidence({ issueId, links, evidenceText, extraRefs = [] }) {
   const parsed = parseEvidenceKeys(evidenceText);
   const items = [];
   const index = { byId: new Map(), byKey: new Map() };
@@ -89,6 +89,7 @@ export function planEvidence({ issueId, links, evidenceText }) {
       existing.id = existing.id || item.id;
       existing.key = existing.key || item.key;
       existing.unresolved = existing.unresolved && item.unresolved;
+      existing.via = existing.via || item.via || null;
       remember(index, existing);
       return;
     }
@@ -96,6 +97,7 @@ export function planEvidence({ issueId, links, evidenceText }) {
       id: item.id ? String(item.id) : null,
       key: item.key || null,
       unresolved: Boolean(item.unresolved),
+      via: item.via || null,
     };
     items.push(copy);
     remember(index, copy);
@@ -117,8 +119,14 @@ export function planEvidence({ issueId, links, evidenceText }) {
     if (sides.length === 0 || onlyOurselves) add({ id: null, key: null, unresolved: true });
   }
 
+  // Links the viewer's own link list leaves out: found in the change history or
+  // by the app. Added after the visible links, so a link the viewer can see keeps its own record.
+  for (const ref of extraRefs || []) {
+    if (ref?.key) add({ id: null, key: ref.key, unresolved: false, via: ref.via || null });
+  }
+
   if (parsed.ok) {
-    for (const key of parsed.keys) add({ id: null, key, unresolved: false });
+    for (const key of parsed.keys) add({ id: null, key, unresolved: false, via: 'RR Evidence Keys' });
   }
 
   return {
@@ -137,6 +145,7 @@ export function reportFromFetch(ref, status, body) {
       summary: null,
       accessible: false,
       unresolved: Boolean(ref.unresolved),
+      via: ref.via || null,
       buildRaw: null,
       resultRaw: null,
       updated: null,
@@ -150,6 +159,7 @@ export function reportFromFetch(ref, status, body) {
       summary: null,
       accessible: false,
       unresolved: false,
+      via: ref.via || null,
       buildRaw: null,
       resultRaw: null,
       updated: null,

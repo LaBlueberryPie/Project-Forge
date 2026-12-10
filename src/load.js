@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { historyStorageKey, receiptStorageKey, ROLLUP_LIMIT } from './model.js';
+import { historyStorageKey, LINK_TYPE_NAME, receiptStorageKey, ROLLUP_LIMIT } from './model.js';
 import { resolveFields } from './evidence.js';
 import {
   issueFieldIds,
@@ -10,6 +10,7 @@ import {
 } from './assemble.js';
 import { present } from './present.js';
 import { appendHistory, buildFingerprint } from './receipt.js';
+import { evidenceKeysFromHistory, evidencePhrases } from './history.js';
 import { groupRollup } from './rollup.js';
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
@@ -39,8 +40,10 @@ export async function loadRelease(issueKey, { accountId = null } = {}) {
     return releaseInput({ fieldIndex, readError: 'Jira could not be read, so this release cannot be verified.' });
   }
   const issue = await issueResponse.json();
-  const planned = planFromIssue(issue, fieldIndex);
-  const draft = releaseInput({ issue, fieldIndex, reports: [] });
+  const isRelease = releaseInput({ issue, fieldIndex, reports: [] }).isRelease;
+  const found = isRelease ? await findHiddenLinks(issue, accountId) : { refs: [], error: null };
+  const planned = planFromIssue(issue, fieldIndex, found.refs);
+  const draft = releaseInput({ issue, fieldIndex, reports: [], extraRefs: found.refs, historyError: found.error });
   const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => readReport(ref, fieldIndex, accountId))) : [];
   const reports = reportsFromResponses(planned.items, responses, fieldIndex);
   const stored = draft.isRelease && issue.id ? await readStored(issue.id) : { receipt: null, history: [], storageError: false };
@@ -51,6 +54,8 @@ export async function loadRelease(issueKey, { accountId = null } = {}) {
     receipt: stored.receipt,
     history: stored.history,
     storageError: stored.storageError,
+    extraRefs: found.refs,
+    historyError: found.error,
   });
 }
 
@@ -103,7 +108,8 @@ export async function loadRollup(projectKey) {
   const complete = body.isLast !== false && !body.nextPageToken;
   const rows = [];
   for (const issue of issues) {
-    const planned = planFromIssue(issue, fieldIndex);
+    const found = await findHiddenLinks(issue, null);
+    const planned = planFromIssue(issue, fieldIndex, found.refs);
     const draft = releaseInput({ issue, fieldIndex, reports: [] });
     const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => readReport(ref, fieldIndex))) : [];
     const reports = reportsFromResponses(planned.items, responses, fieldIndex);
@@ -115,6 +121,8 @@ export async function loadRollup(projectKey) {
       receipt: stored.receipt,
       history: stored.history,
       storageError: stored.storageError,
+      extraRefs: found.refs,
+      historyError: found.error,
     }));
     rows.push({
       key: presented.release.key,
@@ -129,6 +137,72 @@ export async function loadRollup(projectKey) {
     });
   }
   return { projectKey, groups: groupRollup(rows), complete, error: null };
+}
+
+const HISTORY_PAGE = 100;
+const HISTORY_MAX_PAGES = 20;
+
+/**
+ * Jira drops a link from `issuelinks` when the viewer cannot browse the other
+ * issue, and RR Evidence Keys only helps if someone remembered to fill it in.
+ * Two more places still know about the link: the release's change history
+ * (written when the link was made, whoever can see it) and the app's own view.
+ * Anything found there that the viewer cannot read becomes Can't verify.
+ */
+async function findHiddenLinks(issue, accountId) {
+  const issueKey = issue?.key;
+  if (!issueKey) return { refs: [], error: null };
+  const refs = [];
+  const fromHistory = await readLinkHistory(issueKey, accountId);
+  if (!fromHistory.ok) {
+    return {
+      refs,
+      error: "The release's change history could not be read in full, so a linked report that Jira hides from you cannot be ruled out. This release is not verified.",
+    };
+  }
+  for (const key of fromHistory.keys) refs.push({ key, via: "the release's change history" });
+  for (const key of await readAppLinks(issueKey)) refs.push({ key, via: "the app's own view of the release" });
+  return { refs, error: null };
+}
+
+async function readLinkHistory(issueKey, accountId) {
+  try {
+    const typesResponse = await jira(route`/rest/api/3/issueLinkType`, {}, accountId);
+    const phrases = typesResponse.ok ? evidencePhrases((await typesResponse.json()).issueLinkTypes) : null;
+    const histories = [];
+    for (let page = 0; page < HISTORY_MAX_PAGES; page += 1) {
+      const response = await jira(route`/rest/api/3/issue/${issueKey}/changelog?startAt=${page * HISTORY_PAGE}&maxResults=${HISTORY_PAGE}`, {}, accountId);
+      if (!response.ok) {
+        console.warn(`[release-receipt] change history read failed: HTTP ${response.status}`);
+        return { ok: false, keys: [] };
+      }
+      const body = await response.json();
+      histories.push(...(body.values || []));
+      if (body.isLast !== false || !(body.values || []).length) {
+        return { ok: true, keys: evidenceKeysFromHistory(histories, phrases) };
+      }
+    }
+    console.warn('[release-receipt] change history is longer than the app reads');
+    return { ok: false, keys: [] };
+  } catch (error) {
+    console.warn(`[release-receipt] change history read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
+    return { ok: false, keys: [] };
+  }
+}
+
+/** Best effort. The app user may be allowed to browse more than the viewer. A failure adds nothing and blocks nothing. */
+async function readAppLinks(issueKey) {
+  try {
+    const response = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=issuelinks`, { headers: JSON_HEADERS });
+    if (!response.ok) return [];
+    const body = await response.json();
+    return (body.fields?.issuelinks || [])
+      .filter((link) => String(link.type?.name || '').toLowerCase() === LINK_TYPE_NAME.toLowerCase())
+      .map((link) => (link.outwardIssue || link.inwardIssue)?.key)
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 async function readCatalog(accountId = null) {

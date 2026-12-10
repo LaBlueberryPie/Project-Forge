@@ -32,6 +32,7 @@ export function present(input) {
   if (input.readError) {
     return cantVerify(release, model, input, 'Jira could not be read, so this release cannot be verified.');
   }
+  if (input.historyError) return cantVerify(release, model, input, input.historyError);
   const fieldProblem = requiredFieldProblem(input.fields);
   if (fieldProblem) return cantVerify(release, model, input, fieldProblem);
   if (input.evidenceParse && input.evidenceParse.ok === false) {
@@ -236,7 +237,7 @@ function unreadableDetail(reports) {
   const incomplete = reports.filter((report) => report.klass === 'ambiguous');
   const parts = [];
   if (hidden.length) {
-    const names = hidden.map((report) => report.key || 'a linked report').join(', ');
+    const names = hidden.map((report) => `${report.key || 'a linked report'}${report.via && report.via !== 'RR Evidence Keys' ? ` (found in ${report.via})` : ''}`).join(', ');
     parts.push(`${names} is not visible to you, or the link could not be resolved. Hidden evidence cannot count as a pass.`);
   }
   if (incomplete.length) {

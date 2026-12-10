@@ -14,12 +14,13 @@ export function issueFieldIds(fieldIndex) {
   return ['summary', 'issuetype', 'labels', 'issuelinks', 'updated', 'fixVersions', 'status', ...custom];
 }
 
-export function planFromIssue(issue, fieldIndex) {
+export function planFromIssue(issue, fieldIndex, extraRefs = []) {
   const evidenceText = fieldIndex?.evidence?.ok ? readTextField(issue.fields, fieldIndex.evidence.id) : null;
   return planEvidence({
     issueId: issue?.id,
     links: issue?.fields?.issuelinks || [],
     evidenceText,
+    extraRefs,
   });
 }
 
@@ -38,6 +39,8 @@ export function releaseInput({
   history = [],
   readError = null,
   storageError = false,
+  extraRefs = [],
+  historyError = null,
 }) {
   if (storageError || readError || !issue) {
     return {
@@ -60,7 +63,7 @@ export function releaseInput({
     };
   }
 
-  const planned = planFromIssue(issue, fieldIndex);
+  const planned = planFromIssue(issue, fieldIndex, extraRefs);
   const labels = issue.fields?.labels || [];
   const typeName = issue.fields?.issuetype?.name || '';
   return {
@@ -74,6 +77,7 @@ export function releaseInput({
       fixVersions: (issue.fields?.fixVersions || []).map((version) => version.name).filter(Boolean),
     },
     fields: fieldIndex,
+    historyError: historyError || null,
     evidenceParse: { ok: planned.parseOk, invalid: planned.invalid, keys: planned.keys },
     reports,
     receipt: receipt || null,

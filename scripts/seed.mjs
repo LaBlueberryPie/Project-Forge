@@ -53,6 +53,14 @@ const EXPECTED = {
   'search-release': 'Not verified: tests failed',
   'profile-release': 'Not verified: release ticket has no build identifier',
   'inventory-release': 'Not verified: linked reports disagree',
+  // Passing, readable report on the right build. Nothing is sealed yet.
+  'payments-release': 'Verified',
+};
+
+// Releases whose verdict depends on a linked report this account cannot see, so
+// the REST view the seed has (as the same user) cannot reproduce the app's answer.
+const APP_SIDE_ONLY = {
+  'shipping-release': "Can't verify",
 };
 
 function fail(message) {
@@ -505,13 +513,21 @@ function appAndEnvironment() {
   return { appId, environmentId };
 }
 
+/**
+ * Jira lists the Forge rules installed on the site, with the exact id the workflow API
+ * needs. That is how a site that only installed the app (no Forge CLI, no app id) finds it.
+ */
+async function findGateAri(workflowId) {
+  const capabilities = await jira('GET', `/rest/api/3/workflows/capabilities?workflowId=${encodeURIComponent(workflowId)}`, undefined, { allowError: true });
+  const rule = (capabilities.json?.forgeRules || []).find((item) => item.ruleType === 'Validator' && String(item.id).endsWith(`/static/${GATE_MODULE_KEY}`));
+  return rule?.id || null;
+}
+
 async function attachGate(projectId) {
   const { appId, environmentId } = appAndEnvironment();
-  if (!appId || !environmentId || appId === PLACEHOLDER_APP_ID) {
-    log('Skipping workflow attachment. Register and deploy the app, then set FORGE_ENVIRONMENT_ID (forge environments list) and run the seed again.');
-    printManualGate();
-    return;
-  }
+  const fallbackAri = appId && environmentId && appId !== PLACEHOLDER_APP_ID
+    ? extensionAri({ appId, environmentId, moduleKey: GATE_MODULE_KEY })
+    : null;
   try {
     const scheme = await jira('GET', `/rest/api/3/workflowscheme/project?projectId=${projectId}`);
     // Jira Cloud returns { values: [{ projectIds, workflowScheme }] } here.
@@ -525,13 +541,18 @@ async function attachGate(projectId) {
       printManualGate();
       return;
     }
-    const ari = extensionAri({ appId, environmentId, moduleKey: GATE_MODULE_KEY });
     for (const name of names) {
       const searched = await jira('GET', `/rest/api/3/workflows/search?queryString=${encodeURIComponent(name)}&projectId=${projectId}&expand=values.transitions`);
       const workflow = (searched.json.values || []).find((item) => item.name === name) || searched.json.values?.[0];
       // Without expand=values.transitions the search returns an empty transitions array.
       if (!workflow?.transitions?.length || !workflow.version) {
         log(`Workflow ${name} did not include transitions. Add the gate by hand.`);
+        continue;
+      }
+      const ari = (await findGateAri(workflow.id)) || fallbackAri;
+      if (!ari) {
+        log('Jira does not list the Release Receipt gate for this workflow. Install the app on this site first (the install link), then run the seed again.');
+        printManualGate(name);
         continue;
       }
       const gated = withReleaseGate(workflow, searched.json.statuses || [], { extensionAri: ari, ruleId: randomUUID() });
@@ -627,7 +648,7 @@ async function main() {
   const issueType = await ensureIssueType(project.id);
   await addFieldsToScreens(project.id, [buildId, resultId, evidenceId, 'security']);
   const fieldIds = { build: buildId, result: resultId, evidence: evidenceId };
-  for (const name of ['checkout-1.4.0', 'billing-2.0.0', 'platform-3.1.0']) {
+  for (const name of ['checkout-1.4.0', 'billing-2.0.0', 'platform-3.1.0', 'payments-1.0.0']) {
     await ensureVersion(project.id, name);
   }
 
@@ -662,9 +683,12 @@ async function main() {
     profile: report('report-profile', 'Test report for profile service build a91f', 'a91f', 'Passed'),
     inventoryPass: report('report-inventory-pass', 'Test report for inventory service build a91f', 'a91f', 'Passed'),
     inventoryFail: report('report-inventory-fail', 'Test report for inventory service build a91f', 'a91f', 'Failed'),
+    shipPass: report('report-shipping-pass', 'Test report for shipping service build a91f', 'a91f', 'Passed'),
+    shipHidden: report('report-shipping-restricted', 'Restricted test report for shipping service build a91f', 'a91f', 'Passed'),
+    payments: report('report-payments', 'Test report for payments service build a91f', 'a91f', 'Passed'),
   };
   for (const spec of Object.values(reports)) {
-    if (spec.id === 'report-billing') continue;
+    if (spec.id === 'report-billing' || spec.id === 'report-shipping-restricted') continue;
     created[spec.id] = await ensureIssue(project, 'Task', spec, fieldIds);
   }
 
@@ -710,6 +734,22 @@ async function main() {
       description: 'The build field is empty. A passing report must not verify it.',
     },
     {
+      id: 'shipping-release',
+      summary: 'Release shipping service',
+      build: 'a91f',
+      version: 'platform-3.1.0',
+      links: ['report-shipping-pass'],
+      description: 'A passing report on a91f is linked and readable. A second report was added later in a project this account cannot browse, and RR Evidence Keys was not updated. Jira leaves that link out of what this account sees. The panel must say Can\'t verify, and the gate must block Done.',
+    },
+    {
+      id: 'payments-release',
+      summary: 'Release payments service',
+      build: 'a91f',
+      version: 'payments-1.0.0',
+      links: ['report-payments'],
+      description: 'The gate demo. Verified at first. Seal the receipt, move it to Done (allowed), reopen it, change the report to Failed, then try Done again (blocked). scripts/demo-reset.mjs puts it back.',
+    },
+    {
       id: 'inventory-release',
       summary: 'Release inventory service',
       build: 'a91f',
@@ -732,27 +772,40 @@ async function main() {
       await ensureLink(created[spec.id].key, created[reportId].key);
     }
   }
-  const billingKey = created['billing-release'].key;
-  const linkHidden = async (key) => {
-    await removeOtherEvidenceLinks(billingKey, key);
-    await ensureLink(billingKey, key);
-    await jira('PUT', `/rest/api/3/issue/${billingKey}`, { fields: { [evidenceId]: adf(key) } });
-  };
-  const hiddenSpec = {
-    summary: reports.hidden.summary,
-    labels: reports.hidden.labels,
-    description: reports.hidden.description,
-    projectKey: project.key,
-    fields: issueFields(reports.hidden, fieldIds),
-  };
-  let hiddenReport = { ...hiddenSpec, key: null, id: null };
-  if (security) {
-    const visibleHidden = await ensureIssue(project, 'Task', reports.hidden, fieldIds);
-    await linkHidden(visibleHidden.key);
-    hiddenReport = { ...hiddenSpec, ...visibleHidden };
+  const hiddenScenarios = [
+    // Only evidence, and RR Evidence Keys names it.
+    { releaseId: 'billing-release', spec: reports.hidden, onlyEvidence: true, writeKeys: true },
+    // A visible passing report plus a later hidden one. RR Evidence Keys is left empty on purpose.
+    { releaseId: 'shipping-release', spec: reports.shipHidden, onlyEvidence: false, writeKeys: false },
+  ];
+  const hiddenKeys = {};
+  for (const scenario of hiddenScenarios) {
+    const releaseKey = created[scenario.releaseId].key;
+    const linkHidden = async (key) => {
+      if (scenario.onlyEvidence) await removeOtherEvidenceLinks(releaseKey, key);
+      await ensureLink(releaseKey, key);
+      if (scenario.writeKeys) {
+        await jira('PUT', `/rest/api/3/issue/${releaseKey}`, { fields: { [evidenceId]: adf(key) } });
+      }
+    };
+    const hiddenSpec = {
+      summary: scenario.spec.summary,
+      labels: scenario.spec.labels,
+      description: scenario.spec.description,
+      projectKey: project.key,
+      fields: issueFields(scenario.spec, fieldIds),
+    };
+    let hiddenReport = { ...hiddenSpec, key: null, id: null };
+    if (security) {
+      const visibleHidden = await ensureIssue(project, 'Task', scenario.spec, fieldIds);
+      await linkHidden(visibleHidden.key);
+      hiddenReport = { ...hiddenSpec, ...visibleHidden };
+    }
+    const hiddenIssue = await hideReport({ report: hiddenReport, security, linkHidden, mainProjectKey: project.key });
+    created[scenario.spec.id] = hiddenIssue;
+    hiddenKeys[scenario.spec.id] = hiddenIssue.key;
   }
-  const hidden = await hideReport({ report: hiddenReport, security, linkHidden, mainProjectKey: project.key });
-  created[reports.hidden.id] = hidden;
+  const hidden = created[reports.hidden.id];
   await jira('PUT', `/rest/api/3/issue/${created['checkout-release'].key}`, {
     fields: {
       description: adf(
@@ -769,6 +822,9 @@ async function main() {
 
   log('Checking the same verdict function the app uses:');
   const results = [];
+  for (const [id, headline] of Object.entries(APP_SIDE_ONLY)) {
+    log(`skip ${created[id].key} ${id}: the app answers "${headline}"; this script reads as the same user and cannot see the hidden link. Prove it with scripts/prove-hidden.mjs.`);
+  }
   for (const [id, headline] of Object.entries(EXPECTED)) {
     const presented = await evaluate(created[id].key, fieldIndex);
     const ok = presented.headline === headline;
@@ -785,6 +841,7 @@ async function main() {
     goodReport: created['report-a91f'].key,
     wrongReport: created['report-7b42'].key,
     hiddenReport: hidden.key,
+    hiddenReports: hiddenKeys,
   };
   await writeFile(new URL('./last-seed.json', import.meta.url), JSON.stringify(output, null, 2));
   log('Demo tickets:');
