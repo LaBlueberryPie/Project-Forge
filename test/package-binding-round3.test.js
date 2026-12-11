@@ -220,7 +220,7 @@ test('size boundary: exactly 32 MiB ok; +1 and zero-byte fail', () => {
 
 // --- 6. Bundled vs attached attestation precedence ---
 
-test('bundled attestation stays null; attached path is the only active source until ready', () => {
+test('bundled attestation stays null; attached path is the only active source until ready', { skip: PACKAGE_BINDING_READY && 'ship flag is on: covered by the ship-state test' }, () => {
   assert.equal(PACKAGE_BINDING_READY, false);
   assert.equal(loadBundledDemoAttestation(), null);
   // Attached-wins is load.js: when an attachment is present it is used; bundled

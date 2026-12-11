@@ -41,26 +41,37 @@ attestation** for `package-a.zip`. We cannot push to GitHub from this box
      ```
    - Or copy the path listed in `${RUNNER_TEMP}/created_attestation_paths.txt`
      from the job log.
-5. Place the bundle at:
-   `app/src/trust/demo-qa.sigstore.json`
-6. Edit `app/src/trust/demo-qa.js` so webpack inlines it (do **not** `readFileSync`):
-   ```js
-   import { createRequire } from 'node:module';
-   const require = createRequire(import.meta.url);
-   export default require('./demo-qa.sigstore.json');
+   Step 5 reads the artifact folder. If you use another route, put package A,
+   package B and the bundle in one folder, with the bundle saved as
+   `package-a.sigstore.json` (one JSON object; `gh attestation download` writes
+   JSON Lines, so take the single line).
+5. Unzip the `demo-packages` artifact into a folder (it holds `package-a.zip`,
+   `package-b.zip` and `package-a.sigstore.json`), then from `app/`:
+   ```bash
+   node demo/github/install-attestation.mjs path/to/demo-packages OWNER/REPO --dry-run
+   node demo/github/install-attestation.mjs path/to/demo-packages OWNER/REPO
    ```
-7. Edit `app/src/trust/policy.js`:
-   ```js
-   export const PACKAGE_BINDING_READY = true;
-   export const EXPECTED_REPO = 'OWNER/REPO';
-   export const EXPECTED_WORKFLOW_PATH = 'OWNER/REPO/.github/workflows/qa-attest.yml';
-   ```
-8. Re-copy `dist/package-a.zip` / `package-b.zip` into `app/demo/packages/` if
-   the workflow rebuilt them (digests must match the attested subject). Also copy
-   as `rr-ship-a.zip` / `rr-ship-b.zip` for the sealed A → B → A demo.
-9. Run `npm test && npm run lint && npm run bundle-check && npm run ui-check`.
+   It writes nothing unless the app's own offline check passes first: the bundle
+   verifies against the pinned Sigstore trusted root, is signed by
+   `OWNER/REPO/.github/workflows/qa-attest.yml`, says QA PASSED for the exact
+   SHA-256 of `package-a.zip`, and the same check refuses `package-b.zip`.
+   Then it:
+   - copies A/B into `app/demo/packages/` (plus `rr-ship-a.zip` / `rr-ship-b.zip`)
+     and rewrites `SHA256SUMS`. The workflow always builds at the demo repo's
+     commit, so the digests always change from the frozen `aa3c858` zips;
+   - keeps the raw bundle at `app/src/trust/demo-qa.sigstore.json`;
+   - regenerates `app/src/trust/demo-qa.js` as a static ES module
+     (`export default { ... }`). Do **not** hand-edit it into
+     `createRequire(import.meta.url)` + `require('./demo-qa.sigstore.json')`:
+     the Forge bundler leaves that as a runtime lookup of the build machine's
+     path, and the resolver and the validator fail to load in Forge;
+   - sets `PACKAGE_BINDING_READY = true`, `EXPECTED_REPO` and
+     `EXPECTED_WORKFLOW_PATH` in `app/src/trust/policy.js`.
+6. Run `npm test && npx eslint . && npm run lint && npm run bundle-check && npm run ui-check`.
+   Tests that pin the switched-off state skip themselves once the flag is on;
+   `test/ship-state.test.js` checks the switched-on state instead.
 
-Do **not** self-sign or invent a fake GitHub attestation. Until steps 6–7,
+Do **not** self-sign or invent a fake GitHub attestation. Until step 5,
 `PACKAGE_BINDING_READY` stays false and a present `rr-ship.zip` yields
 **Can't verify** — never a green package bind.
 
@@ -99,8 +110,8 @@ gh attestation verify path/to/rr-ship.zip -R OWNER/REPO \
 ```
 
 The app uses `@sigstore/verify` with the same public-good trusted root pinned
-in `src/trust/trusted_root.json` (**required via createRequire so the Forge bundle embeds
-it** — no runtime `readFileSync`), so **no network call** and **no new Forge
+in `src/trust/trusted_root.json` (imported as the generated ES module
+`src/trust/trusted-root.js` so the Forge bundle embeds it; no runtime file reads), so **no network call** and **no new Forge
 egress or scopes**.
 
 ## Demo sequence after unlock

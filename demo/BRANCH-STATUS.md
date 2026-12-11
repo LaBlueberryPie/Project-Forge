@@ -7,9 +7,11 @@ Frozen fallback: tag `fallback-2.15.0` (= 2.15.0 / `9f3dd4e` on `main`).
 - Offline verification of a GitHub-signed **QA** attestation (`test-result/v0.1`)
   against the bytes of an attached `rr-ship.zip`, using `@sigstore/verify` and a
   pinned Sigstore public-good trusted root. No new Forge scopes. No egress.
-- Trusted root (and later the demo QA attestation) is **inlined by webpack** via
-  `createRequire(...).require('./….json')` — not `readFileSync` from
-  `import.meta.url` (that path is baked at build time and does not exist in Forge).
+- Trusted root (and later the demo QA attestation) is **inlined by webpack** as
+  static ES modules (`src/trust/trusted-root.js`, `src/trust/demo-qa.js`). Not
+  `createRequire(import.meta.url)` and not `readFileSync`: webpack bakes the build
+  path into the bundle for both, and that path does not exist in Forge (see the
+  bundling fix round below).
 - Three verdicts when a package is attached: match → Verified; wrong package →
   **Not verified: signed QA evidence belongs to a different package**;
   missing/untrusted → **Can't verify**.
@@ -120,3 +122,48 @@ The upgrade still needs Jonathon's one GitHub push before it can replace 2.15.0.
 
 No production deploy, no reinstall, no new scopes, no Jira demo-data changes.
 The upgrade still needs Jonathon's one GitHub push before it can replace 2.15.0.
+
+## Bundling fix and unlock kit (this round)
+
+Found in review: with the bundler setup `bundle-check` uses (`@forge/cli` 12.22.0),
+webpack did **not** inline `createRequire(import.meta.url)` requires. The bundle held
+`createRequire("file:///<build dir>/src/package-binding.js")` and required
+`./trust/trusted_root.json` and `@sigstore/*` at runtime. Copied away from the build
+directory, **both `index.js` and `validator.js` failed to load** (`Cannot find module
+'./trust/trusted_root.json'`). In Forge that would have taken down the panel, the
+project page and the Done gate for every release, not only package releases.
+`bundle-check` missed it: it searched for the literal text `import.meta.url` (already
+replaced by the path), reused Node's require cache in the "src/trust hidden" step, and
+only flagged `/home/` or `/workspace/` paths.
+
+- `src/package-binding.js` uses static imports only. The trusted root is
+  `src/trust/trusted-root.js`, generated from `trusted_root.json` by
+  `scripts/trust/json-module.mjs`. `@sigstore/bundle` and `@sigstore/protobuf-specs`
+  are now direct dependencies (they were imported but only present transitively).
+- `bundle-check` now fails on: the build directory path, any `file://` URL, or a
+  `createRequire("…")` in either bundle; a missing inlined trusted root; and a load of
+  both bundles copied to an empty directory, in a fresh process that refuses any module
+  file outside that directory. Confirmed it fails on `81bc1a8` and passes after the fix.
+  It finds the Forge CLI in `node_modules` after `npm ci` (no `FORGE_CLI_DIR` needed).
+- `test/ship-state.test.js`: flag, signer and bundled attestation agree in both states;
+  SHA256SUMS matches the files; `trusted-root.js` equals `trusted_root.json`; no
+  `createRequire`, `readFileSync` or JSON `require` in `src/`.
+- Tests that pinned the frozen state (flag off, `demo-qa` null, package digests) now skip
+  or pass an explicit `policy: null` once the flag is on, so step 9 of the one-push guide
+  can pass. Simulated unlock (flag on, packages rebuilt at a new commit): 146 pass, 2 skipped.
+- `demo/github/install-attestation.mjs` replaces the manual steps 5–8. It writes nothing
+  unless the app's own offline check verifies package A against the pinned root and the
+  named workflow, and refuses package B. Then it copies the packages, rewrites SHA256SUMS,
+  writes `demo-qa.js` as an ES module and sets the three policy constants. Tried against a
+  real GitHub provenance bundle from another repo: refused (untrusted signer), nothing written.
+- `qa-attest.yml` pins Node 22 with `actions/setup-node@v4` (`build-packages.mjs` needs
+  `zlib.crc32`).
+
+## Checks run (bundling fix)
+
+- `npm test`: 148 pass (was 144)
+- `npx eslint .`: clean
+- `npm run bundle-check`: pass (and fails on `81bc1a8`)
+- `npm run ui-check`: pass
+
+`PACKAGE_BINDING_READY` is still **false**. Still no real attestation; 2.15.0 stays the entry.

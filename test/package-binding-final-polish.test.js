@@ -18,7 +18,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const digestA = sha256Hex(Buffer.from('package-a'));
 const reports = [report({ buildRaw: 'a91f', resultRaw: 'Passed', updated: '2026-12-01T12:00:00.000Z' })];
 
-test('final polish: not_ready wins over missing_attestation while ship flag is off', () => {
+test('final polish: not_ready wins over missing_attestation while ship flag is off', { skip: PACKAGE_BINDING_READY && 'ship flag is on: covered by the ship-state test' }, () => {
   assert.equal(PACKAGE_BINDING_READY, false);
   assert.equal(demoQa, null);
   const result = verifyPackageQa({ packageBytes: Buffer.from('package-a'), bundle: null });
@@ -78,14 +78,12 @@ test('final polish: ok without a digest is Can\'t verify, not a crash', () => {
   }
 });
 
-test('final polish: BRANCH-STATUS records later rounds; constraints hold', () => {
-  assert.equal(PACKAGE_BINDING_READY, false);
-  assert.equal(demoQa, null);
+test('final polish: BRANCH-STATUS records later rounds', () => {
   const status = readFileSync(join(root, 'demo/BRANCH-STATUS.md'), 'utf8');
   assert.match(status, /0f6b48c/);
   assert.match(status, /67a6396/);
   assert.match(status, /final polish|not_ready wins|139|14[0-9]/);
-  const sums = readFileSync(join(root, 'demo/packages/SHA256SUMS'), 'utf8');
-  assert.match(sums, /907c9f62020957afe7137710e5cce418c584e53439d3acbee3b8f6b27fe5795d\s+package-a\.zip/);
-  assert.match(sums, /dfb18f1bfa454a1964a657bcdce35cdb16647f9bdcaae1e5fc6a143c9730d52d\s+package-b\.zip/);
+  // Package digests are not hardcoded here: the one-push workflow rebuilds the
+  // packages at the demo repo's commit, so they change. ship-state.test.js
+  // checks SHA256SUMS against the files instead.
 });

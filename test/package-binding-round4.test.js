@@ -20,7 +20,6 @@ import {
 import { HEADLINES } from '../src/model.js';
 import {
   QA_PREDICATE_TYPE,
-  PACKAGE_BINDING_READY,
   buildSignerPolicy,
   GITHUB_ACTIONS_ISSUER,
 } from '../src/trust/policy.js';
@@ -162,7 +161,6 @@ test('suspicion 4: workflow emits configuration; app rejects non-array configura
 // --- 5. signerPolicy SAN / repo prefix / dot escaping ---
 
 test('suspicion 5: buildSignerPolicy matches GitHub SAN, requires repo prefix, escapes dots', () => {
-  assert.equal(PACKAGE_BINDING_READY, false);
   assert.equal(
     buildSignerPolicy({ ready: false, repo: 'o/r', workflowPath: 'o/r/.github/workflows/qa-attest.yml' }),
     null,
@@ -324,10 +322,7 @@ test('suspicion 10: frontend uses headline/detail/note only; no crash paths on p
 
 // --- constraints ---
 
-test('round4 constraints: PACKAGE_BINDING_READY false; demo-qa null; demo checksums', () => {
-  assert.equal(PACKAGE_BINDING_READY, false);
-  const demoQa = readFileSync(join(root, 'src/trust/demo-qa.js'), 'utf8');
-  assert.match(demoQa, /export default null/);
+test('round4 constraints: demo checksums match the package files', () => {
   const sums = readFileSync(join(root, 'demo/packages/SHA256SUMS'), 'utf8');
   const hexOf = (name) => createHash('sha256').update(readFileSync(join(root, 'demo/packages', name))).digest('hex');
   for (const name of ['package-a.zip', 'package-b.zip']) {

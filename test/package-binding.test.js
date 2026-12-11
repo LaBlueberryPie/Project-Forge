@@ -130,13 +130,14 @@ test('verifyPackageQa says not_ready until the trusted signer is configured', ()
   const result = verifyPackageQa({
     packageBytes: Buffer.from('package-a'),
     bundle: provenanceBundle,
+    policy: null, // what signerPolicy() returns while the ship flag is off
   });
   assert.equal(result.ok, false);
   assert.equal(result.code, 'not_ready');
 });
 
 test('verifyPackageQa says not_ready when bundle absent and signer is not configured', () => {
-  const result = verifyPackageQa({ packageBytes: Buffer.from('x'), bundle: null });
+  const result = verifyPackageQa({ packageBytes: Buffer.from('x'), bundle: null, policy: null });
   assert.equal(result.code, 'not_ready');
   assert.match(result.detail, /not configured/i);
   assert.doesNotMatch(result.detail, /Attach rr-qa/i);

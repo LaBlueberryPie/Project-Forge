@@ -10,14 +10,19 @@
  *   node scripts/bundle-check/run.mjs
  */
 import { createRequire } from 'node:module';
-import { execSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
+import { execSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = process.env.RR_BUNDLE_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const cliDir = process.env.FORGE_CLI_DIR || join(execSync('npm root -g', { encoding: 'utf8' }).trim(), '@forge', 'cli');
+// FORGE_CLI_DIR wins; then a global Forge CLI; then the devDependency from npm ci.
+const cliDir = process.env.FORGE_CLI_DIR || [
+  join(execSync('npm root -g', { encoding: 'utf8' }).trim(), '@forge', 'cli'),
+  join(root, 'node_modules', '@forge', 'cli'),
+].find((dir) => existsSync(join(dir, 'package.json')));
+if (!cliDir) { console.error('Forge CLI not found (global or node_modules). Set FORGE_CLI_DIR.'); process.exit(2); }
 const bundlerDir = [join(cliDir, 'node_modules', '@forge', 'bundler'), join(cliDir, '..', 'bundler')].find(existsSync);
 if (!bundlerDir) { console.error('Forge CLI bundler not found. Set FORGE_CLI_DIR.'); process.exit(2); }
 const fromBundler = createRequire(join(bundlerDir, 'package.json'));
@@ -72,31 +77,54 @@ if (validator) check('validator run is a function', typeof validator.run === 'fu
 // Package-binding trust material must be inlined: no baked absolute host paths,
 // and the trusted root must survive loading with src/trust hidden.
 const indexSource = readFileSync(join(out, 'index.js'), 'utf8');
-check('resolver bundle has no /home/ or /workspace/ absolute paths', !/\/home\/|\/workspace\//.test(indexSource));
-check(
-  'resolver bundle does not bake import.meta.url for trust files',
-  !(indexSource.includes('import.meta.url') && (indexSource.includes('trusted_root') || indexSource.includes('demo-qa'))),
-);
-check('resolver bundle mentions sigstore trust material', /sigstore/i.test(indexSource));
-
-const trustDir = join(root, 'src/trust');
-const trustHide = join(root, 'src/trust.hidden-for-bundle-check');
-let isolatedOk = false;
-let isolatedDetail = '';
-try {
-  if (existsSync(trustDir)) renameSync(trustDir, trustHide);
-  // Fresh load from the already-built bundle path (CommonJS cache key is the absolute path).
-  delete require.cache[join(out, 'index.js')];
-  const isolated = require(join(out, 'index.js'));
-  isolatedOk = typeof isolated.handler === 'function';
-  isolatedDetail = isolatedOk ? 'handler still a function' : String(typeof isolated.handler);
-} catch (error) {
-  isolatedOk = false;
-  isolatedDetail = String(error?.message || error);
-} finally {
-  if (existsSync(trustHide)) renameSync(trustHide, trustDir);
+const validatorSource = readFileSync(join(out, 'validator.js'), 'utf8');
+for (const [name, source] of [['resolver', indexSource], ['validator', validatorSource]]) {
+  check(`${name} bundle has no /home/ or /workspace/ absolute paths`, !/\/home\/|\/workspace\//.test(source));
+  // The real failure mode: webpack turns createRequire(import.meta.url) into
+  // createRequire("file:///<build path>/…") and leaves require() for runtime.
+  check(`${name} bundle does not contain the build directory path`, !source.includes(root), root);
+  check(`${name} bundle has no baked file:// URLs`, !/["']file:\/\//.test(source));
+  check(`${name} bundle has no createRequire of a baked path`, !/createRequire\)?\(\s*["'`]/.test(source));
 }
-check('resolver bundle loads with src/trust hidden', isolatedOk, isolatedDetail);
+check('resolver bundle mentions sigstore trust material', /sigstore/i.test(indexSource));
+check(
+  'resolver bundle inlines the pinned trusted root',
+  indexSource.includes('https://rekor.sigstore.dev') && indexSource.includes('certificateAuthorities'),
+);
 
+// Load the built bundles the way Forge does: copied somewhere with no source
+// tree and no node_modules, in a fresh process (no require cache to hide a
+// runtime read of a file that only exists on the build machine).
+const isolatedDir = mkdtempSync(join(tmpdir(), 'rr-bundle-isolated-'));
+for (const file of ['index.js', 'validator.js']) copyFileSync(join(out, file), join(isolatedDir, file));
+const probe = [
+  // Refuse any module file outside this directory: in Forge the build machine's
+  // paths do not exist, even though they still do on the machine running this check.
+  "const Module = require('node:module'); const path = require('node:path');",
+  "const here = process.cwd() + path.sep; const original = Module._resolveFilename;",
+  "Module._resolveFilename = function (request, ...rest) {",
+  "  const resolved = original.call(this, request, ...rest);",
+  "  if (Module.isBuiltin(resolved) || resolved.startsWith(here)) return resolved;",
+  "  throw new Error('bundle requires a file outside the bundle: ' + resolved);",
+  "};",
+  "const index = require('./index.js');",
+  "const validator = require('./validator.js');",
+  "if (typeof index.handler !== 'function') throw new Error('index.handler is ' + typeof index.handler);",
+  "if (typeof validator.run !== 'function') throw new Error('validator.run is ' + typeof validator.run);",
+  "console.log('handler and run are functions');",
+].join('\n');
+const isolated = spawnSync(process.execPath, ['-e', probe], {
+  cwd: isolatedDir,
+  encoding: 'utf8',
+  env: { PATH: process.env.PATH, NODE_PATH: '' },
+});
+const isolatedOk = isolated.status === 0;
+const isolatedDetail = isolatedOk
+  ? isolated.stdout.trim()
+  : (isolated.stderr.split('\n').find((line) => /^\w*Error:/.test(line.trim())) || isolated.stderr.trim() || `exit ${isolated.status}`);
+check('bundles load from an empty directory in a fresh process', isolatedOk, isolatedDetail);
+rmSync(isolatedDir, { recursive: true, force: true });
+
+rmSync(out, { recursive: true, force: true });
 console.log(failed ? `${failed} bundle check(s) failed.` : 'All bundle checks passed.');
 process.exit(failed ? 1 : 0);

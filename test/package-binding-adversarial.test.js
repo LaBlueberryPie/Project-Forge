@@ -249,7 +249,9 @@ test('project page rollup keeps the package verdict', () => {
 
 test('bundled demo attestation path stays null until the real file is wired (fixture only in tests)', async () => {
   const { loadBundledDemoAttestation } = await import('../src/package-binding.js');
-  assert.equal(loadBundledDemoAttestation(), null);
+  const { PACKAGE_BINDING_READY } = await import('../src/trust/policy.js');
+  // Once the real attestation is installed, ship-state.test.js covers it.
+  if (!PACKAGE_BINDING_READY) assert.equal(loadBundledDemoAttestation(), null);
 
   // Simulate a QA statement shaped like the future bundled attestation — tests only.
   // Do not commit a fake Sigstore bundle as the demo attestation.

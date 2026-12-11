@@ -1,8 +1,9 @@
 # Package-binding demo addition (branch `package-binding`)
 
 Use only after `PACKAGE_BINDING_READY` is true and `demo-qa.sigstore.json` is
-the real GitHub-signed QA attestation for package A (imported via
-`src/trust/demo-qa.js` so webpack inlines it).
+the real GitHub-signed QA attestation for package A (installed by
+`demo/github/install-attestation.mjs`, which writes `src/trust/demo-qa.js` as a
+static ES module so webpack inlines it).
 
 ## Setup on a clean Jira site
 
@@ -17,7 +18,7 @@ the real GitHub-signed QA attestation for package A (imported via
    Attach exactly one `rr-ship.zip` (case-insensitive; surrounding spaces are
    trimmed). Several files with that name are ambiguous and yield **Can't verify**.
 6. The QA attestation is bundled in the app (`src/trust/demo-qa.sigstore.json`,
-   bundled via createRequire so Forge never reads it from disk), so the judge does not attach it
+   inlined as the ES module `src/trust/demo-qa.js`, so Forge never reads it from disk), so the judge does not attach it
    and does not wire CI.
 
 ## Three outcomes (before sealing)

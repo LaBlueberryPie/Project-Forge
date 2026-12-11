@@ -24,6 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # build-packages.mjs uses zlib.crc32 (Node >= 22.2); do not rely on the
+      # runner image's default Node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Build package A and package B from the same commit
         run: node demo/build-packages.mjs
 
