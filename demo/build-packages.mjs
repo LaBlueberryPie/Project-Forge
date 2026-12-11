@@ -7,7 +7,7 @@
  * Actions produce identical bytes (no dependency on a system `zip` binary).
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';

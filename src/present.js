@@ -1,4 +1,4 @@
-import { HEADLINES, displayText, formatStamp, normalizeBuild } from './model.js';
+import { HEADLINES, displayText, formatStamp, normalizeBuild, shortDigest } from './model.js';
 import { classifyReport, decideLive } from './verdict.js';
 import { compareReceipt, isWellFormedReceipt, sealedPackageDigest } from './receipt.js';
 import { agree, joinNames } from './grammar.js';
@@ -60,21 +60,21 @@ export function present(input) {
 
   // Optional package binding: when rr-ship.zip is attached, the build-id match
   // is not enough. The signed QA attestation must name these exact bytes.
+  const packageBinding = input.packageBinding || null;
+  const packageRequested = Boolean(packageBinding?.requested);
+  const packageOk = !packageRequested || Boolean(packageBinding.result?.ok);
   let packageNote = null;
-  if (input.packageBinding?.requested) {
-    const bound = packageBindingVerdict(input.packageBinding.result);
+  if (packageRequested) {
+    const bound = packageBindingVerdict(packageBinding.result);
     if (bound.code === 'package_mismatch') {
       live = { code: 'package_mismatch', headline: bound.headline, detail: bound.detail, tone: bound.tone };
     } else if (bound.code === 'cant_verify_package') {
       live = { code: 'cant_verify', headline: bound.headline, detail: bound.detail, tone: bound.tone };
-    } else if (bound.code === 'package_bound' && live.code === 'verified') {
+    } else {
+      // package_bound. When the Jira report check already failed, keep that failure
+      // and only carry the note; otherwise the verified detail names the package too.
       packageNote = bound.detail;
-      live = { ...live, detail: `${live.detail} ${bound.detail}` };
-    } else if (bound.code === 'package_bound' && live.code !== 'verified') {
-      // Package matches, but the Jira report check already failed — keep that failure.
-      packageNote = bound.detail;
-    } else if (live.code === 'verified') {
-      // Package was requested but did not bind; already handled above.
+      if (live.code === 'verified') live = { ...live, detail: `${live.detail} ${bound.detail}` };
     }
   }
 
@@ -86,15 +86,13 @@ export function present(input) {
   // download error), do not pass null into compare — that would wrongly claim the
   // sealed digest is "no longer present". Hold the sealed digest steady so the
   // live Can't verify detail explains the read failure instead.
-  let currentPackageDigest = null;
-  if (input.packageBinding?.requested) {
-    currentPackageDigest = packageDigestFromResult(input.packageBinding?.result);
-    if (!currentPackageDigest) {
-      const sealed = sealedPackageDigest(input.receipt);
-      if (sealed) currentPackageDigest = sealed;
-    }
-  }
-  if (input.receipt && isWellFormedReceipt(input.receipt)) {
+  const sealedDigest = sealedPackageDigest(input.receipt);
+  const currentPackageDigest = packageRequested
+    ? packageDigestFromResult(packageBinding.result) || sealedDigest || null
+    : null;
+  const receiptReadable = Boolean(input.receipt) && isWellFormedReceipt(input.receipt);
+  const shownReceipt = receiptReadable ? receiptCard(input.receipt) : null;
+  if (receiptReadable) {
     const compared = compareReceipt(input.receipt, {
       buildRaw: input.release?.buildRaw,
       reports,
@@ -116,23 +114,21 @@ export function present(input) {
   // ("Receipt broken … seal a new receipt"), because re-sealing would store a
   // receipt with no package digest and turn the release green. Fail closed:
   // Can't verify, and no new seal without a package.
-  const sealedDigest = sealedPackageDigest(input.receipt);
-  if (sealedDigest && input.packageBinding?.requested !== true) {
-    const detail = `The receipt was sealed with package sha256:${sealedDigest.slice(0, 12)}…, but no package is attached now.`;
+  if (sealedDigest && packageBinding?.requested !== true) {
     return finish({
       isRelease: true,
       headline: HEADLINES.cantVerify,
-      detail,
+      detail: `The receipt was sealed with package ${shortDigest(sealedDigest)}, but no package is attached now.`,
       liveCode: 'cant_verify',
       receiptState: 'unconfirmable',
       canSeal: false,
       release,
       reports,
       changes: [],
-      receipt: isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
+      receipt: shownReceipt,
       history: historyCards(input.history),
       model,
-      packageBinding: input.packageBinding || null,
+      packageBinding,
       sealedPackageMissing: true,
       note: null,
     });
@@ -152,21 +148,17 @@ export function present(input) {
       release,
       reports,
       changes,
-      receipt: input.receipt && isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
+      receipt: shownReceipt,
       history: historyCards(input.history),
       model,
-      packageBinding: input.packageBinding || null,
+      packageBinding,
       note: null,
     });
   }
-  if (
-    live.code === 'cant_verify'
-    && input.packageBinding?.requested
-    && !input.packageBinding?.result?.ok
-  ) {
+  if (live.code === 'cant_verify' && packageRequested && !packageOk) {
     // Drop the synthetic "sealed evidence no longer verifies" line when it only
     // mirrors this package Can't verify — keep real report/package digest diffs.
-    const packageChanges = (changes || []).filter(
+    const packageChanges = changes.filter(
       (change) => !/^The sealed evidence no longer verifies\b/.test(change.text || ''),
     );
     return finish({
@@ -181,17 +173,17 @@ export function present(input) {
       release,
       reports,
       changes: packageChanges,
-      receipt: input.receipt && isWellFormedReceipt(input.receipt) ? receiptCard(input.receipt) : null,
+      receipt: shownReceipt,
       history: historyCards(input.history),
       model,
-      packageBinding: input.packageBinding || null,
+      packageBinding,
       note: null,
     });
   }
 
   // Unreadable receipt after package-specific finishes: a package mismatch / Can't
   // verify must not be overwritten by the generic "receipt could not be read" line.
-  if (input.receipt && !isWellFormedReceipt(input.receipt)) {
+  if (input.receipt && !receiptReadable) {
     return cantVerify(
       release,
       model,
@@ -203,11 +195,11 @@ export function present(input) {
   }
 
   if (receiptState === 'broken') {
-    const canSeal = live.code === 'verified' && (!input.packageBinding?.requested || input.packageBinding?.result?.ok);
+    const canSeal = live.code === 'verified' && packageOk;
     return finish({
       isRelease: true,
       headline: HEADLINES.receiptBroken,
-      packageBinding: input.packageBinding || null,
+      packageBinding,
       detail: canSeal
         ? 'The sealed receipt no longer matches the evidence. If you accept the evidence as it stands now, seal a new receipt.'
         : `The sealed receipt no longer matches the evidence. The live check is: ${live.headline}`,
@@ -224,7 +216,6 @@ export function present(input) {
     });
   }
 
-  const packageOk = !input.packageBinding?.requested || input.packageBinding?.result?.ok;
   const canSeal = live.code === 'verified' && receiptState === 'none' && packageOk;
   return finish({
     isRelease: true,
@@ -236,17 +227,23 @@ export function present(input) {
     release,
     reports,
     changes: [],
-    receipt: input.receipt ? receiptCard(input.receipt) : null,
+    receipt: shownReceipt,
     history: historyCards(input.history),
     model,
-    packageBinding: input.packageBinding || null,
-    note: canSeal
-      ? (packageNote
-        ? `Seal a receipt to record the build, the report, the package digest, and the report’s last updated time. ${packageNote} The release gate blocks Done until that receipt exists and still matches.`
-        : 'Seal a receipt to record the build, the report, the result, and the report’s last updated time. The release gate blocks Done until that receipt exists and still matches.')
-      // When package_bound already extended live.detail, do not repeat that sentence in note.
-      : (live.code === 'verified' ? null : (packageNote || null)),
+    packageBinding,
+    note: sealNote({ canSeal, verified: live.code === 'verified', packageNote }),
   });
+}
+
+/** The note under the verdict: how to seal, or the package match when the report check failed. */
+function sealNote({ canSeal, verified, packageNote }) {
+  if (canSeal) {
+    return packageNote
+      ? `Seal a receipt to record the build, the report, the package digest, and the report’s last updated time. ${packageNote} The release gate blocks Done until that receipt exists and still matches.`
+      : 'Seal a receipt to record the build, the report, the result, and the report’s last updated time. The release gate blocks Done until that receipt exists and still matches.';
+  }
+  // When the verdict is verified, its detail already carries the package sentence.
+  return verified ? null : packageNote;
 }
 
 export function gateDecision(presented) {
@@ -273,9 +270,7 @@ export function gateDecision(presented) {
     if (detail.startsWith(repeat) && /different package/i.test(presented.headline || '')) {
       detail = detail.slice(repeat.length).trim();
     }
-    const bits = [presented.headline, detail, ...(presented.changes || []).map((change) => change.text)];
-    const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
-    return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
+    return blocked([presented.headline, detail, ...changeTexts(presented)]);
   }
   // Missing/untrusted package evidence after sealing (or before), or a receipt
   // sealed with a package whose package is no longer attached: Can't verify.
@@ -285,13 +280,8 @@ export function gateDecision(presented) {
   ) {
     // Headline already says Can't verify; drop that opening from detail when present
     // so the flag does not say "Can't verify" twice (legacy details used to lead with it).
-    let detail = String(presented.detail || '').trim();
-    if (/^Can't verify[.!]\s*/i.test(detail)) {
-      detail = detail.replace(/^Can't verify[.!]\s*/i, '').trim();
-    }
-    const bits = [presented.headline, detail];
-    const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
-    return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
+    const detail = String(presented.detail || '').trim().replace(/^Can't verify[.!]\s*/i, '').trim();
+    return blocked([presented.headline, detail]);
   }
   if (presented.receiptState === 'broken') {
     // The flag is small, so lead with "Receipt broken" and the differences from the seal. The panel
@@ -301,8 +291,16 @@ export function gateDecision(presented) {
     const reason = changes.length ? changes.join(' ') : withStop(presented.detail);
     return capped(`Release Receipt blocked this transition. Receipt broken: ${reason}`);
   }
-  const bits = [presented.headline, presented.detail, ...(presented.changes || []).map((change) => change.text)];
-  const sentences = bits.filter(Boolean).map((bit) => (/[.!?]$/.test(bit.trim()) ? bit.trim() : `${bit.trim()}.`));
+  return blocked([presented.headline, presented.detail, ...changeTexts(presented)]);
+}
+
+function changeTexts(presented) {
+  return (presented.changes || []).map((change) => change.text);
+}
+
+/** The gate flag: each non-empty part as its own sentence, after the fixed opening. */
+function blocked(parts) {
+  const sentences = parts.filter(Boolean).map(withStop);
   return capped(`Release Receipt blocked this transition. ${sentences.join(' ')}`);
 }
 

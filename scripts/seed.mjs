@@ -375,16 +375,6 @@ function issueFields(spec, fieldIds) {
   return fields;
 }
 
-async function removeLink(releaseKey, reportKey) {
-  const issue = await jira('GET', `/rest/api/3/issue/${releaseKey}?fields=issuelinks`);
-  for (const link of issue.json.fields.issuelinks || []) {
-    const pointsAtReport = link.outwardIssue?.key === reportKey || link.inwardIssue?.key === reportKey;
-    if (pointsAtReport && link.type?.name === LINK_TYPE_NAME) {
-      await jira('DELETE', `/rest/api/3/issueLink/${link.id}`);
-    }
-  }
-}
-
 async function removeOtherEvidenceLinks(releaseKey, keepKey) {
   const issue = await jira('GET', `/rest/api/3/issue/${releaseKey}?fields=issuelinks`);
   for (const link of issue.json.fields.issuelinks || []) {
@@ -487,8 +477,8 @@ async function hideReport({ report, security, linkHidden, mainProjectKey }) {
 async function unlockProject(project, mainProjectKey) {
   const current = await jira('GET', `/rest/api/3/project/${project.key}/permissionscheme`);
   if (current.json?.name !== PERMISSION_SCHEME) return;
-  const main = await jira('GET', `/rest/api/3/project/${mainProjectKey}/permissionscheme`);
-  await jira('PUT', `/rest/api/3/project/${project.key}/permissionscheme`, { id: main.json.id });
+  const mainScheme = await jira('GET', `/rest/api/3/project/${mainProjectKey}/permissionscheme`);
+  await jira('PUT', `/rest/api/3/project/${project.key}/permissionscheme`, { id: mainScheme.json.id });
   for (let attempt = 0; attempt < 15; attempt += 1) {
     const check = await jira('GET', `/rest/api/3/mypermissions?projectKey=${project.key}&permissions=BROWSE_PROJECTS,CREATE_ISSUES,LINK_ISSUES`);
     const p = check.json?.permissions || {};

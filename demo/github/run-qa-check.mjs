@@ -6,7 +6,7 @@
  *   node demo/github/run-qa-check.mjs [path-to-zip]
  *   EXPECTED_COMMIT=$(git rev-parse HEAD) node demo/github/run-qa-check.mjs dist/package-a.zip
  */
-import { readFileSync, mkdirSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -32,10 +32,10 @@ try {
 
   const passed = [];
   const failed = [];
-  function check(name, ok) {
+  const check = (name, ok) => {
     (ok ? passed : failed).push(name);
     console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
-  }
+  };
 
   check('commit-matches', commit === expectedCommit);
   check('build-setting-release', /^build_setting=release$/m.test(info));

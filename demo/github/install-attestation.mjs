@@ -102,4 +102,4 @@ for (const [pattern, line] of replacements) {
 writeFileSync(policyPath, policySource);
 
 console.log('wrote demo/packages (A, B, rr-ship copies, SHA256SUMS), src/trust/demo-qa.js, src/trust/policy.js');
-console.log('next: npm test && npx eslint . && npm run lint && npm run bundle-check && npm run ui-check');
+console.log('next: npm run check && npm run lint');

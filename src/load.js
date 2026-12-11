@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { HEADLINES, historyStorageKey, LINK_TYPE_NAME, receiptStorageKey, ROLLUP_LIMIT } from './model.js';
+import { HEADLINES, historyStorageKey, LINK_TYPE_NAME, receiptStorageKey, ROLLUP_LIMIT, shortDigest } from './model.js';
 import { resolveFields } from './evidence.js';
 import {
   issueFieldIds,
@@ -18,6 +18,7 @@ import {
   interpretAttachmentDownload,
   interpretAttestationDownload,
   loadBundledDemoAttestation,
+  PACKAGE_UNREADABLE,
   packageBindingRequested,
   selectAttestationAttachment,
   selectPackageAttachment,
@@ -82,104 +83,59 @@ async function readPackageBinding(issue, accountId) {
   const attachments = issue?.fields?.attachment || [];
   if (!packageBindingRequested(attachments)) return { requested: false };
 
+  const refused = (code, detail, packageFilename) => ({
+    requested: true,
+    result: { ok: false, code, detail },
+    ...(packageFilename === undefined ? {} : { packageFilename }),
+  });
+
   const packPick = selectPackageAttachment(attachments);
-  if (!packPick.ok) {
-    return { requested: true, result: { ok: false, code: packPick.code, detail: packPick.detail } };
-  }
+  if (!packPick.ok) return refused(packPick.code, packPick.detail);
   const pack = packPick.attachment;
-  if (!pack?.id) {
-    return {
-      requested: true,
-      result: { ok: false, code: 'invalid', detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' },
-    };
-  }
+  if (!pack?.id) return refused('invalid', PACKAGE_UNREADABLE);
 
   try {
+    // Size metadata first, so a huge attachment is refused without downloading it.
     const preCheck = assessPackageBytes(undefined, pack.size);
-    if (!preCheck.ok) {
-      return {
-        requested: true,
-        result: { ok: false, code: preCheck.code, detail: preCheck.detail },
-        packageFilename: pack.filename,
-      };
-    }
+    if (!preCheck.ok) return refused(preCheck.code, preCheck.detail, pack.filename);
 
     const downloaded = await downloadAttachment(pack.id, accountId);
-    if (!downloaded.ok) {
-      return {
-        requested: true,
-        result: {
-          ok: false,
-          code: 'invalid',
-          detail: downloaded.detail || 'The package attachment could not be read, so the bytes about to ship cannot be verified.',
-        },
-        packageFilename: pack.filename,
-      };
-    }
+    if (!downloaded.ok) return refused('invalid', downloaded.detail || PACKAGE_UNREADABLE, pack.filename);
     const bytes = downloaded.bytes;
-    const bytesCheck = assessPackageBytes(bytes, pack.size);
-    if (!bytesCheck.ok) {
-      return {
-        requested: true,
-        result: { ok: false, code: bytesCheck.code, detail: bytesCheck.detail },
-        packageFilename: pack.filename,
-      };
-    }
-    const sizeCheck = assessDownloadedPackageSize(bytes, pack.size);
-    if (!sizeCheck.ok) {
-      return {
-        requested: true,
-        result: { ok: false, code: sizeCheck.code, detail: sizeCheck.detail },
-        packageFilename: pack.filename,
-      };
+    for (const check of [assessPackageBytes(bytes, pack.size), assessDownloadedPackageSize(bytes, pack.size)]) {
+      if (!check.ok) return refused(check.code, check.detail, pack.filename);
     }
 
-    let bundle = null;
     const attPick = selectAttestationAttachment(attachments);
-    if (!attPick.ok) {
-      return {
-        requested: true,
-        result: { ok: false, code: attPick.code, detail: attPick.detail },
-        packageFilename: pack.filename,
-      };
-    }
-    const att = attPick.attachment;
-    if (att?.id) {
+    if (!attPick.ok) return refused(attPick.code, attPick.detail, pack.filename);
+    let bundle = null;
+    if (attPick.attachment?.id) {
       // The attestation is JSON: use the attestation interpreter, which accepts a JSON
       // body. The package interpreter rejects JSON bodies (Jira error payloads).
-      const raw = await downloadAttachment(att.id, accountId, { kind: 'attestation' });
+      const raw = await downloadAttachment(attPick.attachment.id, accountId, { kind: 'attestation' });
       if (!raw.ok) {
-        return {
-          requested: true,
-          result: {
-            ok: false,
-            code: 'invalid',
-            detail: raw.detail || 'rr-qa.sigstore.json could not be read, so the package cannot be verified.',
-          },
-          packageFilename: pack.filename,
-        };
+        return refused(
+          'invalid',
+          raw.detail || 'rr-qa.sigstore.json could not be read, so the package cannot be verified.',
+          pack.filename,
+        );
       }
       bundle = raw.bundle;
     }
-    if (!bundle) bundle = loadBundledDemoAttestation();
+    // An attached attestation wins; the bundled demo attestation is the fallback.
     return {
       requested: true,
-      result: verifyPackageQa({ packageBytes: bytes, bundle }),
+      result: verifyPackageQa({ packageBytes: bytes, bundle: bundle || loadBundledDemoAttestation() }),
       packageFilename: pack.filename,
     };
   } catch (error) {
     console.warn(`[release-receipt] package binding read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
-    return {
-      requested: true,
-      result: { ok: false, code: 'invalid', detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' },
-    };
+    return refused('invalid', PACKAGE_UNREADABLE);
   }
 }
 
 async function downloadAttachment(attachmentId, accountId, { kind = 'package' } = {}) {
-  if (!attachmentId) {
-    return { ok: false, detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' };
-  }
+  if (!attachmentId) return { ok: false, detail: PACKAGE_UNREADABLE };
   const response = await jira(route`/rest/api/3/attachment/content/${attachmentId}?redirect=false`, {
     headers: { Accept: '*/*' },
   }, accountId);
@@ -189,10 +145,10 @@ async function downloadAttachment(attachmentId, accountId, { kind = 'package' } 
     bytes = Buffer.from(await response.arrayBuffer());
   } catch (error) {
     console.warn(`[release-receipt] attachment body read threw: ${error?.name || 'Error'} ${error?.message || ''}`.trim());
-    return { ok: false, detail: 'The package attachment could not be read, so the bytes about to ship cannot be verified.' };
+    return { ok: false, detail: PACKAGE_UNREADABLE };
   }
   const interpreted = kind === 'attestation'
-    ? interpretAttestationDownload({ status: response.status, contentType, bytes })
+    ? interpretAttestationDownload({ status: response.status, bytes })
     : interpretAttachmentDownload({ status: response.status, contentType, bytes });
   if (!interpreted.ok) {
     console.warn(`[release-receipt] ${kind} attachment download rejected: HTTP ${response.status}`);
@@ -223,7 +179,7 @@ export async function sealRelease(issueKey, accountId) {
     const sealed = sealedPackageDigest(loaded.receipt);
     return {
       ok: false,
-      error: `The existing receipt was sealed with package sha256:${sealed.slice(0, 12)}…, but no verified package is attached now. Nothing was sealed.`,
+      error: `The existing receipt was sealed with package ${shortDigest(sealed)}, but no verified package is attached now. Nothing was sealed.`,
       presented,
     };
   }

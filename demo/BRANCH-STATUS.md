@@ -167,3 +167,32 @@ only flagged `/home/` or `/workspace/` paths.
 - `npm run ui-check`: pass
 
 `PACKAGE_BINDING_READY` is still **false**. Still no real attestation; 2.15.0 stays the entry.
+
+## Code polish (after d42b13b)
+
+No change to what the panel, the gate or the project page say. A snapshot of 1,561
+cases (statement checks, real Sigstore verification, download handling, every
+panel/gate combination of report state, receipt state and package result) was taken
+before and compared after: identical, except the one fix below.
+
+- Fix: an attestation whose `predicateType` is not a string made `evaluateStatement`
+  throw (`predicateType.includes is not a function`). It now returns `wrong_predicate`.
+  It was already Can't verify (the throw was caught in `load.js`), but with the generic
+  "could not be read" detail.
+- `src/package-binding.js`: one `failed(code, detail, extra)` shape, shared detail
+  constants, `isJsonDocument` for the BOM/whitespace sniff. 535 → 443 lines.
+- `src/present.js`: package state worked out once (`packageRequested`, `packageOk`,
+  `shownReceipt`), dead branch removed, `sealNote` and `blocked` helpers.
+- `src/load.js`: `readPackageBinding` uses one `refused(...)` helper instead of nine
+  hand-written result objects.
+- `shortDigest` in `src/model.js` replaces five copies of `sha256:${x.slice(0, 12)}…`.
+- `test/load-package-binding.test.js` + `test/fake-forge.js`: `loadRelease` and
+  `sealRelease` now run in tests against an in-memory Jira and key-value store (through
+  `global.__forge_fetch__`). These replace five checks that matched on the text of
+  `load.js`. Written and passed against the old `load.js` first, then the new one.
+- ESLint: `eslint:recommended` plus `no-shadow`, `prefer-const`, `eqeqeq`, and `.mjs`
+  files are now linted (before, the config had no rule set and skipped the scripts).
+  Eight findings fixed: unused imports, shadowed names, one unused function in `seed.mjs`.
+- `npm run check` runs tests, ESLint, bundle-check and ui-check.
+
+Checks: `npm test` 160 pass; `npm run check` passes. `PACKAGE_BINDING_READY` still false.

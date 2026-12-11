@@ -31,6 +31,11 @@ export function normalizeBuild(value) {
   return trimmed.toLowerCase();
 }
 
+/** A digest as people read it in the panel and the gate flag: sha256: plus the first 12 hex characters. */
+export function shortDigest(hex) {
+  return `sha256:${String(hex).slice(0, 12)}…`;
+}
+
 export function displayText(value) {
   if (value == null) return '';
   return String(value).trim();

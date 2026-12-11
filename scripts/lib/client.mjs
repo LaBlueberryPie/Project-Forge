@@ -81,8 +81,8 @@ export async function moveTo(key, statusName) {
 export async function visibleEvidenceLinks(releaseKey) {
   const issue = await jira('GET', `/rest/api/3/issue/${releaseKey}?fields=issuelinks`);
   return (issue.json.fields.issuelinks || [])
-    .filter((link) => link.type?.name === LINK_TYPE)
-    .map((link) => ({ id: link.id, key: (link.outwardIssue || link.inwardIssue).key }));
+    .filter((item) => item.type?.name === LINK_TYPE)
+    .map((item) => ({ id: item.id, key: (item.outwardIssue || item.inwardIssue).key }));
 }
 
 export async function link(releaseKey, reportKey) {

@@ -23,7 +23,7 @@ import {
   buildSignerPolicy,
   GITHUB_ACTIONS_ISSUER,
 } from '../src/trust/policy.js';
-import { expectNotGreen, releaseInput, report } from './helpers.js';
+import { releaseInput, report } from './helpers.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const digestA = sha256Hex(Buffer.from('package-a'));
@@ -220,10 +220,6 @@ test('suspicion 7: sealedPackageDigest guards non-string; dropsSealed only when 
   assert.equal(sealedPackageDigest({ packageDigest: { hex: digestA } }), '');
   assert.equal(dropsSealedPackageBinding({ packageDigest: { hex: digestA } }, sealedWith(null)), false);
   assert.equal(dropsSealedPackageBinding(sealed, sealedWith(null)), true);
-  // Message construction site in load.js uses sealedPackageDigest — source check.
-  const loadSrc = readFileSync(join(root, 'src/load.js'), 'utf8');
-  assert.match(loadSrc, /sealedPackageDigest\(loaded\.receipt\)/);
-  assert.doesNotMatch(loadSrc, /String\(loaded\.receipt\.packageDigest\)\.slice/);
 });
 
 // --- 8. package failure not overridden; note not duplicated ---
@@ -301,9 +297,8 @@ test('suspicion 9: validator and panel both use loadRelease + present; issue fie
   assert.match(validator, /gateDecision/);
   const assemble = readFileSync(join(root, 'src/assemble.js'), 'utf8');
   assert.match(assemble, /'attachment'/);
-  const loadSrc = readFileSync(join(root, 'src/load.js'), 'utf8');
-  assert.match(loadSrc, /readPackageBinding/);
-  assert.match(loadSrc, /issue\?\.fields\?\.attachment/);
+  // load.js reading the attachment field and binding the package is checked by
+  // running it: test/load-package-binding.test.js.
 });
 
 // --- 10. frontend renders present() fields without touching packageBinding ---

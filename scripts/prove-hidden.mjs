@@ -12,7 +12,7 @@
  * locked again afterwards, also when something fails. Nothing is deleted.
  */
 import {
-  fail, hiddenProjectKey, isHidden, issueByLabel, jira, link, log, tryDone, unlink, visibleEvidenceLinks, withHiddenProjectOpen,
+  fail, hiddenProjectKey, isHidden, issueByLabel, link, log, tryDone, unlink, visibleEvidenceLinks, withHiddenProjectOpen,
 } from './lib/client.mjs';
 
 const release = await issueByLabel('rr-id-shipping-release');

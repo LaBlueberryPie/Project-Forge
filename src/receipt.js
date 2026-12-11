@@ -6,6 +6,7 @@ import {
   formatStamp,
   normalizeBuild,
   normalizeResult,
+  shortDigest,
 } from './model.js';
 
 export function buildFingerprint({ release, reports, verifier, sealedAt, packageDigest = null }) {
@@ -39,9 +40,7 @@ export function isWellFormedReceipt(receipt) {
   if (!receipt || receipt.version !== 1) return false;
   if (!receipt.releaseIssueId || !Array.isArray(receipt.reports)) return false;
   // packageDigest is optional; when present it must be a non-empty string (never an object).
-  if (receipt.packageDigest != null && receipt.packageDigest !== '') {
-    if (typeof receipt.packageDigest !== 'string') return false;
-  }
+  if (receipt.packageDigest != null && typeof receipt.packageDigest !== 'string') return false;
   return receipt.reports.every((report) => report && report.id);
 }
 
@@ -88,8 +87,8 @@ export function compareReceipt(receipt, current) {
     if (!samePackageDigest(nowDigest, sealedDigest)) {
       changes.push({
         text: nowDigest
-          ? `The package attached now, sha256:${nowDigest.slice(0, 12)}…, is not the package the receipt was sealed with, sha256:${sealedDigest.slice(0, 12)}….`
-          : `Package digest sha256:${sealedDigest.slice(0, 12)}… is no longer present on the release.`,
+          ? `The package attached now, ${shortDigest(nowDigest)}, is not the package the receipt was sealed with, ${shortDigest(sealedDigest)}.`
+          : `Package digest ${shortDigest(sealedDigest)} is no longer present on the release.`,
       });
     }
   }

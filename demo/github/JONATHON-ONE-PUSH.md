@@ -67,7 +67,7 @@ attestation** for `package-a.zip`. We cannot push to GitHub from this box
      path, and the resolver and the validator fail to load in Forge;
    - sets `PACKAGE_BINDING_READY = true`, `EXPECTED_REPO` and
      `EXPECTED_WORKFLOW_PATH` in `app/src/trust/policy.js`.
-6. Run `npm test && npx eslint . && npm run lint && npm run bundle-check && npm run ui-check`.
+6. Run `npm run check` (tests, ESLint, bundle-check, ui-check) and `npm run lint` (`forge lint`, needs `forge login`).
    Tests that pin the switched-off state skip themselves once the flag is on;
    `test/ship-state.test.js` checks the switched-on state instead.
 

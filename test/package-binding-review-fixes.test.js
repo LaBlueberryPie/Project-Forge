@@ -71,12 +71,8 @@ test('package download still rejects JSON error bodies and accepts zip bytes', (
   }).ok, true);
 });
 
-test('load.js routes the attestation download through the attestation interpreter', () => {
-  const source = readFileSync(join(root, 'src/load.js'), 'utf8');
-  assert.match(source, /downloadAttachment\(att\.id, accountId, \{ kind: 'attestation' \}\)/);
-  assert.match(source, /kind === 'attestation'\s*\?\s*interpretAttestationDownload/);
-  assert.match(source, /bundle = raw\.bundle;/);
-});
+// That load.js routes the attestation download through the attestation interpreter
+// is checked by running it: test/load-package-binding.test.js.
 
 // ---------------------------------------------------------------------------
 // Bug 2: removing the package after a package-bound seal must not allow a
@@ -147,11 +143,8 @@ test('seal refuses to replace a package-bound receipt with one that has no packa
   // Classic receipts (never package-bound) are unaffected.
   assert.equal(dropsSealedPackageBinding(unbound, unbound), false);
   assert.equal(dropsSealedPackageBinding(null, unbound), false);
-
-  const source = readFileSync(join(root, 'src/load.js'), 'utf8');
-  const guard = source.indexOf('dropsSealedPackageBinding(loaded.receipt, fingerprint)');
-  const write = source.indexOf('kvs.set(receiptStorageKey(loaded.release.id), fingerprint)');
-  assert.ok(guard > 0 && write > guard, 'guard runs before the receipt is stored');
+  // sealRelease refusing to replace a package-bound receipt, with the store left
+  // untouched, is checked by running it: test/load-package-binding.test.js.
 });
 
 test('sealed with A, package A re-added: Verified, intact, Done allowed', () => {

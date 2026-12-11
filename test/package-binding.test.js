@@ -95,8 +95,8 @@ test('real GitHub provenance attestation verifies crypto but is not QA', () => {
   const { Verifier, toSignedEntity, toTrustMaterial } = awaitImportVerify();
   const { bundleFromJSON } = awaitImportBundle();
   const { TrustedRoot } = awaitImportSpecs();
-  const root = JSON.parse(readFileSync(join(rootDir(), 'src/trust/trusted_root.json'), 'utf8'));
-  const verifier = new Verifier(toTrustMaterial(TrustedRoot.fromJSON(root)));
+  const pinnedRoot = JSON.parse(readFileSync(join(rootDir(), 'src/trust/trusted_root.json'), 'utf8'));
+  const verifier = new Verifier(toTrustMaterial(TrustedRoot.fromJSON(pinnedRoot)));
   const entity = toSignedEntity(bundleFromJSON(provenanceBundle));
   verifier.verify(entity, {
     subjectAlternativeName: /^https:\/\/github\.com\/cli\/cli\/\.github\/workflows\/.+/,
@@ -118,8 +118,8 @@ test('tampered attestation fails signature verification', () => {
   const { Verifier, toSignedEntity, toTrustMaterial } = awaitImportVerify();
   const { bundleFromJSON } = awaitImportBundle();
   const { TrustedRoot } = awaitImportSpecs();
-  const root = JSON.parse(readFileSync(join(rootDir(), 'src/trust/trusted_root.json'), 'utf8'));
-  const verifier = new Verifier(toTrustMaterial(TrustedRoot.fromJSON(root)));
+  const pinnedRoot = JSON.parse(readFileSync(join(rootDir(), 'src/trust/trusted_root.json'), 'utf8'));
+  const verifier = new Verifier(toTrustMaterial(TrustedRoot.fromJSON(pinnedRoot)));
   assert.throws(() => verifier.verify(toSignedEntity(bundleFromJSON(tampered)), {
     subjectAlternativeName: /^https:\/\/github\.com\/cli\/cli\/\.github\/workflows\/.+/,
     extensions: { issuer: 'https://token.actions.githubusercontent.com' },

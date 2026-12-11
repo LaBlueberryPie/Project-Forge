@@ -12,8 +12,18 @@ module.exports = {
       jsx: true,
     },
   },
-  ignorePatterns: ['node_modules/', 'scripts/last-seed.json'],
+  extends: ['eslint:recommended'],
+  rules: {
+    'no-shadow': 'error',
+    'prefer-const': 'error',
+    eqeqeq: ['error', 'always', { null: 'ignore' }],
+  },
+  ignorePatterns: ['node_modules/', 'dist/', 'scripts/last-seed.json', 'src/trust/trusted-root.js'],
   overrides: [
+    {
+      // Listed so that a plain `eslint .` also checks the scripts, the demo kit and this file.
+      files: ['**/*.mjs', '**/*.cjs'],
+    },
     {
       files: ['src/frontend/**/*.jsx'],
       plugins: ['react', 'react-hooks'],

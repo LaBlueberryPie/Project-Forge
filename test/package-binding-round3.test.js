@@ -11,7 +11,6 @@ import {
   namedAttachments,
   packageBindingRequested,
   selectPackageAttachment,
-  selectAttestationAttachment,
   sha256Hex,
   verifyPackageQa,
 } from '../src/package-binding.js';

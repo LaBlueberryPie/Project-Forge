@@ -237,10 +237,8 @@ test('attestation download rejects redirects and 401 like the package path', () 
   assert.equal(interpretAttestationDownload({ status: 302, bytes: body }).ok, false);
 });
 
-test('load.js checks downloaded size against Jira metadata', () => {
-  const source = readFileSync(join(root, 'src/load.js'), 'utf8');
-  assert.match(source, /assessDownloadedPackageSize\(bytes, pack\.size\)/);
-});
+// That load.js checks the downloaded size against Jira's metadata is checked by
+// running it: test/load-package-binding.test.js.
 
 test('sha256 subject digest matches regardless of hex case', () => {
   const evaluated = evaluateStatement({
