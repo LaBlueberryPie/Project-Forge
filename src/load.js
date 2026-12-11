@@ -171,7 +171,7 @@ export async function sealRelease(issueKey, accountId) {
       displayName: myself?.displayName || accountId || 'Unknown user',
     },
     sealedAt: new Date().toISOString(),
-    packageDigest: loaded.packageBinding?.result?.ok ? loaded.packageBinding.result.digest : null,
+    packageDigest: loaded.packageBinding?.result?.ok === true ? loaded.packageBinding.result.digest : null,
   });
   // Defence in depth: even if the panel offered a seal, never replace a receipt
   // that recorded a package digest with one that has none.

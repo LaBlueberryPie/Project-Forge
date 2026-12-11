@@ -44,8 +44,11 @@ export function evidenceKeysFromHistory(histories, phrases) {
   for (const entry of ordered) {
     for (const item of entry.items || []) {
       if (item.field !== 'Link') continue;
-      const removed = !item.toString && !item.to;
-      const parsed = parseLinkText(removed ? item.fromString : item.toString);
+      // Own property only: every object inherits a toString function, which would
+      // make an entry without the field look like an added link with no text.
+      const toText = Object.hasOwn(item, 'toString') ? item.toString : null;
+      const removed = !toText && !item.to;
+      const parsed = parseLinkText(removed ? item.fromString : toText);
       if (!parsed || !counts(parsed)) continue;
       const id = `${parsed.phrase}|${parsed.key}`;
       if (removed) live.delete(id);

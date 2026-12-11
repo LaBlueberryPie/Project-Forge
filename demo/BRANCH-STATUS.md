@@ -196,3 +196,50 @@ before and compared after: identical, except the one fix below.
 - `npm run check` runs tests, ESLint, bundle-check and ui-check.
 
 Checks: `npm test` 160 pass; `npm run check` passes. `PACKAGE_BINDING_READY` still false.
+
+## Additional testing (after b5fd92f)
+
+New kinds of test, and what they found.
+
+- **End-to-end scenarios** (`test/scenarios.js`, 18 of them) drive the real entry points:
+  the resolver `handler` (panel, seal, project page) and the validator `run` (Done gate),
+  against an in-memory Jira and key-value store (`test/fake-forge.js`, through
+  `global.__forge_fetch__`). `test/app-e2e.test.js` runs them on the source;
+  `npm run bundle-check` runs the same 18 on the webpack bundles that would be deployed.
+  Before this, `src/index.js` and `src/validator.js` were not imported by any test.
+- **Randomised tests** (`test/fail-closed.property.test.js`): five rules checked on
+  generated inputs, 4,000 cases each per run, seed printed on failure
+  (`RR_FUZZ_SEED`, `RR_FUZZ_CASES`). Soaked at 20 seeds × 50,000 cases: no rule broken.
+- **Mutation testing** (`npm run mutation`, `scripts/mutation/run.mjs`): changes the
+  backend one token at a time in a temp copy and checks the tests notice. First run:
+  928 mutants, 681 caught (73%). `test/mutation-gaps.test.js` was written from the
+  survivors in the files that decide a verdict. Second run on those six files
+  (`package-binding`, `present`, `receipt`, `trust/policy`, `verdict`, `validator`):
+  518 mutants, 461 caught, 80% → 89%. The survivors left there are display fallbacks
+  (`key || id`) and guards that a later check repeats, so removing them changes nothing.
+  `load.js` and `evidence.js` (59% and 64% in the first run) were not re-measured.
+- **Flag on, real signature** (throwaway copy only, nothing committed): with the flag
+  on and a real GitHub-signed bundle from another project, the app refused each case
+  for the right reason: build provenance instead of QA, a tampered bundle, no
+  attestation, wrong signing workflow. All Can't verify, gate blocked.
+
+Found and fixed:
+
+- **A package attached after a package-less seal left the receipt intact and the gate
+  open.** No receipt had recorded that package, so it could then be swapped for another
+  attested one without "Receipt broken". `present.js` now breaks the receipt ("A
+  package, sha256:…, is attached now, but the receipt was sealed without one.") until
+  it is sealed again. Flag-on only; `test/package-after-seal.test.js`.
+- A package result counts as verified only when `ok` is exactly `true` (was: truthy),
+  in `packageBindingVerdict`, `present.js` and `sealRelease`.
+- `src/history.js`: a removed link whose change-history entry has no `toString` field
+  at all is still read as a removal. (The inherited `Object.prototype.toString` was
+  being read as the "to" text.) This file is shared with 2.15.0, which is unchanged.
+
+The 1,561-case snapshot against the pre-polish code now differs in 6 cases: the 4
+from the polish round and the 2 for the package-after-seal fix.
+
+Not reachable from a test: the `catch` in `src/validator.js` (`loadRelease` already
+turns every failure into Can't verify). It still returns `result: false`.
+
+Checks: `npm test` 203 pass; `npm run check` passes. `PACKAGE_BINDING_READY` still false.

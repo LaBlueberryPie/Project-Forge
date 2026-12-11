@@ -14,7 +14,7 @@ import { execSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = process.env.RR_BUNDLE_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // FORGE_CLI_DIR wins; then a global Forge CLI; then the devDependency from npm ci.
@@ -73,6 +73,26 @@ if (index) {
 let validator;
 try { validator = require(join(out, 'validator.js')); check('validator bundle loads', true); } catch (error) { check('validator bundle loads', false, error.message); }
 if (validator) check('validator run is a function', typeof validator.run === 'function');
+
+// The same end-to-end scenarios the unit tests run against the source (test/scenarios.js),
+// here against the bundle that would be deployed: panel, seal, Done gate and project page,
+// on a fake Jira. This is what catches a bundle that loads but behaves differently.
+if (typeof index?.handler === 'function' && typeof validator?.run === 'function') {
+  const { scenarios } = await import(pathToFileURL(join(root, 'test/scenarios.js')).href);
+  const quiet = console.warn;
+  console.warn = () => {}; // the scenarios break Jira on purpose; the app's warnings are expected
+  let passed = 0;
+  for (const scenario of scenarios) {
+    try {
+      await scenario.fn({ handler: index.handler, run: validator.run });
+      passed += 1;
+    } catch (error) {
+      check(`bundled app: ${scenario.name}`, false, String(error?.message || error).split('\n')[0]);
+    }
+  }
+  console.warn = quiet;
+  check(`bundled app passes the end-to-end scenarios (${passed}/${scenarios.length})`, passed === scenarios.length);
+}
 
 // Package-binding trust material must be inlined: no baked absolute host paths,
 // and the trusted root must survive loading with src/trust hidden.

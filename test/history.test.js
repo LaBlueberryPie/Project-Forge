@@ -147,3 +147,11 @@ test('a sealed receipt does not let a later hidden report through the gate', asy
   assert.equal(decision.result, false);
   assert.match(decision.errorMessage, /RCPH-2/);
 });
+
+test('a removed link whose entry has no toString field at all is still a removal', () => {
+  // Real Jira sends "toString": null. If the field is absent, the inherited
+  // Object.prototype.toString must not be mistaken for link text.
+  const bareRemoval = { id: '2', created: '2026-12-02T00:00:00.000+0000', items: [{ field: 'Link', from: 'RCPH-2', fromString: 'This work item evidences RCPH-2' }] };
+  const added = { id: '1', created: '2026-12-01T00:00:00.000+0000', items: [{ field: 'Link', to: 'RCPH-2', toString: 'This work item evidences RCPH-2' }] };
+  assert.deepEqual(evidenceKeysFromHistory([added, bareRemoval], ['evidences', 'is evidenced by']), []);
+});

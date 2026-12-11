@@ -62,7 +62,7 @@ export function present(input) {
   // is not enough. The signed QA attestation must name these exact bytes.
   const packageBinding = input.packageBinding || null;
   const packageRequested = Boolean(packageBinding?.requested);
-  const packageOk = !packageRequested || Boolean(packageBinding.result?.ok);
+  const packageOk = !packageRequested || packageBinding.result?.ok === true;
   let packageNote = null;
   if (packageRequested) {
     const bound = packageBindingVerdict(packageBinding.result);
@@ -105,6 +105,16 @@ export function present(input) {
         changes = [{ text: `The sealed evidence no longer verifies. The live check is: ${live.headline}` }];
       }
     }
+    // A receipt sealed without a package says nothing about a package attached
+    // later. Without this, the gate would open for a package no receipt recorded,
+    // and that package could then be swapped for another attested one unnoticed.
+    if (packageRequested && live.code === 'verified' && !sealedDigest) {
+      receiptState = 'broken';
+      changes = [
+        ...changes,
+        { text: `A package, ${shortDigest(currentPackageDigest)}, is attached now, but the receipt was sealed without one.` },
+      ];
+    }
   } else if (input.receipt) {
     receiptState = 'unconfirmable';
   }
@@ -114,7 +124,7 @@ export function present(input) {
   // ("Receipt broken … seal a new receipt"), because re-sealing would store a
   // receipt with no package digest and turn the release green. Fail closed:
   // Can't verify, and no new seal without a package.
-  if (sealedDigest && packageBinding?.requested !== true) {
+  if (sealedDigest && !packageRequested) {
     return finish({
       isRelease: true,
       headline: HEADLINES.cantVerify,

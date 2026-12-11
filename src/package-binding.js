@@ -325,7 +325,8 @@ export function packageBindingVerdict(result) {
     detail: detail || PACKAGE_UNCHECKED,
     tone: 'warning',
   });
-  if (result?.ok) {
+  // Exactly true: a truthy value that is not the boolean is not a verified result.
+  if (result?.ok === true) {
     const digest = typeof result.digest === 'string' ? result.digest.trim() : '';
     // A bound result without a digest cannot be shown or sealed safely.
     if (!digest) return cantVerify();
