@@ -168,7 +168,7 @@ only flagged `/home/` or `/workspace/` paths.
 
 `PACKAGE_BINDING_READY` is still **false**. Still no real attestation; 2.15.0 stays the entry.
 
-## Code polish (after d42b13b)
+## Code polish (after b2e5f8d)
 
 No change to what the panel, the gate or the project page say. A snapshot of 1,561
 cases (statement checks, real Sigstore verification, download handling, every
@@ -197,7 +197,7 @@ before and compared after: identical, except the one fix below.
 
 Checks: `npm test` 160 pass; `npm run check` passes. `PACKAGE_BINDING_READY` still false.
 
-## Additional testing (after b5fd92f)
+## Additional testing (after 6a80baf)
 
 New kinds of test, and what they found.
 
@@ -243,3 +243,26 @@ Not reachable from a test: the `catch` in `src/validator.js` (`loadRelease` alre
 turns every failure into Can't verify). It still returns `result: false`.
 
 Checks: `npm test` 203 pass; `npm run check` passes. `PACKAGE_BINDING_READY` still false.
+
+## Testing what remained
+
+- **Jira-reading code** (`test/load-evidence-gaps.test.js`, 19 tests): paged and
+  endless change histories, the app's own view of links, the bulk read on the project
+  page and its fallbacks, more than 100 releases, report read failures, who sealed.
+  Mutation score on `load`, `evidence`, `assemble`, `history`, `model`, `rollup`:
+  397 mutants, 337 caught (85%); `load.js` 59% → 76%, `evidence.js` 64% → 92%.
+  What survives in `load.js` is mostly display fallbacks and guards on values Jira
+  always sends (an attachment id, a report key).
+- **Found and fixed:** when the receipt store could not be read, the panel and the
+  gate said "Jira could not be read". They now say the receipt store could not be
+  read. Still Can't verify, still blocked.
+- **`npm run forge-lint`** (`scripts/forge-lint/offline.cjs`) runs the Forge CLI's own
+  linter (the rules behind `forge lint`) without a login. Result: no issues. Checked
+  that it does report an error on a manifest that references a missing resource.
+  Feature gates the CLI would fetch from Atlassian are left at their defaults, so
+  run the real `forge lint` once after `forge login` as well.
+- Not run: `scripts/seed.mjs`, `scripts/prove-hidden.mjs`, `scripts/lib/client.mjs`
+  (they need the Jira site and an API token). ESLint, including undefined and unused
+  names, passes on them.
+
+Checks: `npm test` 222 pass; `npm run check` passes. `PACKAGE_BINDING_READY` still false.

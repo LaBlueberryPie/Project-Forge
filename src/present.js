@@ -32,7 +32,9 @@ export function present(input) {
   }
 
   if (input.readError) {
-    return cantVerify(release, model, input, 'Jira could not be read, so this release cannot be verified.');
+    return cantVerify(release, model, input, input.storageError === true
+      ? 'The receipt store could not be read, so this release cannot be verified.'
+      : 'Jira could not be read, so this release cannot be verified.');
   }
   if (input.historyError) return cantVerify(release, model, input, input.historyError);
   const fieldProblem = requiredFieldProblem(input.fields);

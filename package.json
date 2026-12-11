@@ -16,7 +16,8 @@
     "check": "npm test && npm run eslint && npm run bundle-check && npm run ui-check",
     "mutation": "node scripts/mutation/run.mjs",
     "ui-check": "node scripts/ui-check/run.mjs",
-    "bundle-check": "node scripts/bundle-check/run.mjs"
+    "bundle-check": "node scripts/bundle-check/run.mjs",
+    "forge-lint": "node scripts/forge-lint/offline.cjs"
   },
   "dependencies": {
     "@forge/api": "^7.0.0",

@@ -56,6 +56,7 @@ export function releaseInput({
         buildRaw: null,
         fixVersions: [],
       },
+      storageError: Boolean(storageError),
       fields: fieldIndex || emptyFields(),
       evidenceParse: { ok: true, invalid: [], keys: [] },
       reports: [],
