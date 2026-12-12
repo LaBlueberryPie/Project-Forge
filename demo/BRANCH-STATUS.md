@@ -266,3 +266,24 @@ Checks: `npm test` 203 pass; `npm run check` passes. `PACKAGE_BINDING_READY` sti
   names, passes on them.
 
 Checks: `npm test` 222 pass; `npm run check` passes. `PACKAGE_BINDING_READY` still false.
+
+## Branch `rovo-agent` (on top of `package-binding`)
+
+Adds a Rovo agent, two read-only actions and an MCP server. See "Rovo agent and MCP
+tools" in the README.
+
+- `src/agent.js`: `checkRelease`, `listReleases`. Same verdict code as the panel and
+  gate; reads Jira as the asker (account id from the Forge context only); anything
+  unexpected is Can't verify.
+- `src/load.js`: `loadRollup` takes the asker's account id, as `loadRelease` does.
+- `manifest.yml`: `rovo:agent`, `action` × 2 (both `GET`), `rovo:mcp`, two functions.
+  No new scope, no egress.
+- `test/agent-scenarios.js` (7 scenarios, run on source and on the bundle),
+  `test/agent.test.js` (manifest wiring). Mutation score for `agent.js`: 65 of 66.
+- `submission/`: Devpost text and video script for the upgraded entry, and
+  `NEEDED-FROM-YOU.md`.
+
+Not verified on a real site: the agent has never run in Rovo, and the shape of the
+action `context` (where the account id sits) is taken from Atlassian's docs.
+
+Checks: `npm test` 234 pass; `npm run check` and `npm run forge-lint` pass.

@@ -22,7 +22,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEFAULT_FILES = [
   'src/package-binding.js', 'src/present.js', 'src/receipt.js', 'src/trust/policy.js', 'src/load.js',
   'src/verdict.js', 'src/evidence.js', 'src/history.js', 'src/assemble.js', 'src/model.js',
-  'src/rollup.js', 'src/grammar.js', 'src/validator.js', 'src/index.js',
+  'src/rollup.js', 'src/grammar.js', 'src/validator.js', 'src/index.js', 'src/agent.js',
 ];
 const files = process.argv.slice(2).length ? process.argv.slice(2) : DEFAULT_FILES;
 const TIMEOUT_MS = 60_000;
@@ -118,7 +118,7 @@ const workers = Math.max(1, Math.min(availableParallelism(), 8));
 const base = mkdtempSync(join(tmpdir(), 'rr-mutation-'));
 const sandboxes = Array.from({ length: workers }, (_, index) => {
   const dir = join(base, `w${index}`);
-  for (const entry of ['src', 'test', 'demo', 'fixtures', 'scripts', 'package.json']) cpSync(join(root, entry), join(dir, entry), { recursive: true });
+  for (const entry of ['src', 'test', 'demo', 'fixtures', 'scripts', 'package.json', 'manifest.yml']) cpSync(join(root, entry), join(dir, entry), { recursive: true });
   symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'));
   return dir;
 });

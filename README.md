@@ -41,6 +41,24 @@ The **Release Receipt gate** is a `jira:workflowValidator`. On a transition into
 
 Opening the project page **Release Receipt** lists up to 25 release tickets in that project, grouped by fix version. A version is described as all sealed only when every listed release is verified and its receipt is intact. A truncated list says so and does not claim the rest passed.
 
+## Rovo agent and MCP tools
+
+The **Release Receipt** agent (`rovo:agent`) answers "Is this release verified?", "Why is Done
+blocked?" and "Which releases in this project are not ready to ship?". It has two read-only
+actions, also exposed to customer-built agents through `rovo:mcp`:
+
+- `check-release`: the verdict for one release ticket, whether the Done gate would allow it,
+  the receipt state and the linked reports.
+- `list-project-releases`: the project page as data, grouped by fix version.
+
+The actions (`src/agent.js`) call the same code as the panel and the gate, so the agent cannot
+give a different answer. Jira is read as the person asking, whose account id comes from the
+Forge context, never from the model's input. `readyToShip` is true only when the gate would
+allow Done. The agent cannot seal a receipt or change anything. It needs no extra scope.
+
+Tested against a fake Jira (`test/agent-scenarios.js`, on the source and on the built bundle).
+Not yet run in Rovo: see `submission/NEEDED-FROM-YOU.md`.
+
 ## Limitations
 
 What Release Receipt does: it compares the build id recorded on the release with the build id and result recorded on every linked test report, seals those values, and refuses a Jira transition into Done or Released when the verdict is not Verified or when the sealed evidence has changed since it was verified.

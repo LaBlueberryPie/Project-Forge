@@ -35,7 +35,7 @@ const out = mkdtempSync(join(tmpdir(), 'rr-bundle-'));
 const compiler = webpack({
   context: root,
   target: 'node',
-  entry: { index: join(root, 'src/index.js'), validator: join(root, 'src/validator.js') },
+  entry: { index: join(root, 'src/index.js'), validator: join(root, 'src/validator.js'), agent: join(root, 'src/agent.js') },
   mode: 'production',
   optimization: { minimize: false },
   devtool: false,
@@ -74,6 +74,10 @@ let validator;
 try { validator = require(join(out, 'validator.js')); check('validator bundle loads', true); } catch (error) { check('validator bundle loads', false, error.message); }
 if (validator) check('validator run is a function', typeof validator.run === 'function');
 
+let agent;
+try { agent = require(join(out, 'agent.js')); check('agent bundle loads', true); } catch (error) { check('agent bundle loads', false, error.message); }
+if (agent) check('agent actions are functions', typeof agent.checkRelease === 'function' && typeof agent.listReleases === 'function');
+
 // The same end-to-end scenarios the unit tests run against the source (test/scenarios.js),
 // here against the bundle that would be deployed: panel, seal, Done gate and project page,
 // on a fake Jira. This is what catches a bundle that loads but behaves differently.
@@ -90,8 +94,22 @@ if (typeof index?.handler === 'function' && typeof validator?.run === 'function'
       check(`bundled app: ${scenario.name}`, false, String(error?.message || error).split('\n')[0]);
     }
   }
-  console.warn = quiet;
   check(`bundled app passes the end-to-end scenarios (${passed}/${scenarios.length})`, passed === scenarios.length);
+  // The Rovo actions, bundled, against the bundled panel and gate they must agree with.
+  if (typeof agent?.checkRelease === 'function') {
+    const { agentScenarios } = await import(pathToFileURL(join(root, 'test/agent-scenarios.js')).href);
+    let agreed = 0;
+    for (const scenario of agentScenarios) {
+      try {
+        await scenario.fn({ handler: index.handler, run: validator.run, agent });
+        agreed += 1;
+      } catch (error) {
+        check(`bundled ${scenario.name}`, false, String(error?.message || error).split('\n')[0]);
+      }
+    }
+    check(`bundled agent passes its scenarios (${agreed}/${agentScenarios.length})`, agreed === agentScenarios.length);
+  }
+  console.warn = quiet;
 }
 
 // Package-binding trust material must be inlined: no baked absolute host paths,
@@ -116,7 +134,7 @@ check(
 // tree and no node_modules, in a fresh process (no require cache to hide a
 // runtime read of a file that only exists on the build machine).
 const isolatedDir = mkdtempSync(join(tmpdir(), 'rr-bundle-isolated-'));
-for (const file of ['index.js', 'validator.js']) copyFileSync(join(out, file), join(isolatedDir, file));
+for (const file of ['index.js', 'validator.js', 'agent.js']) copyFileSync(join(out, file), join(isolatedDir, file));
 const probe = [
   // Refuse any module file outside this directory: in Forge the build machine's
   // paths do not exist, even though they still do on the machine running this check.
@@ -131,6 +149,8 @@ const probe = [
   "const validator = require('./validator.js');",
   "if (typeof index.handler !== 'function') throw new Error('index.handler is ' + typeof index.handler);",
   "if (typeof validator.run !== 'function') throw new Error('validator.run is ' + typeof validator.run);",
+  "const agent = require('./agent.js');",
+  "if (typeof agent.checkRelease !== 'function' || typeof agent.listReleases !== 'function') throw new Error('agent actions missing');",
   "console.log('handler and run are functions');",
 ].join('\n');
 const isolated = spawnSync(process.execPath, ['-e', probe], {

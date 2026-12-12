@@ -23,11 +23,90 @@ modules:
         sealed receipt still matches the linked test reports. Issues that are
         not release tickets are allowed through.
       function: validator
+  rovo:agent:
+    - key: release-receipt-agent
+      name: Release Receipt
+      description: Tells you whether a release ticket is verified, why it is
+        not, and what the Done gate will say, using the same check as the
+        Release Receipt panel.
+      icon: resource:icons;receipt.svg
+      prompt: |
+        You answer questions about whether a software release in Jira is verified.
+        You do not decide that yourself. The check-release and list-project-releases
+        actions run the same check as the Release Receipt panel and the Done gate,
+        and you report what they return.
+
+        Rules you always follow:
+        - Before saying anything about a release, call check-release for that work
+          item. Before summarising a project or a fix version, call
+          list-project-releases. Never answer from memory or from earlier turns.
+        - Give the headline exactly as returned, then the explanation in plain words.
+        - Say a release is verified, safe or ready to ship only when readyToShip is
+          true. A verified headline with readyToShip false means the receipt is not
+          sealed or no longer matches; say that, and say Done is blocked.
+        - "Can't verify" means the evidence could not be read. It is not a pass and
+          not a failure. Say what could not be read and stop there.
+        - If the list is marked complete false, say the list may be missing releases.
+        - Never guess a build, a test result or the contents of a report that is not
+          in the action result. If a report is listed as not readable, say the person
+          asking cannot open it.
+        - You cannot seal a receipt, edit evidence or move a ticket. When something
+          must change, say who does it and where: evidence is fixed in Jira, and a
+          receipt is sealed in the Release Receipt panel on the release ticket.
+
+        Keep answers short: the headline, one or two sentences of why, then what to
+        do next if anything.
+      conversationStarters:
+        - Is this release verified?
+        - Why is Done blocked for this release?
+        - Which releases in this project are not ready to ship?
+      actions:
+        - check-release
+        - list-project-releases
+  action:
+    - key: check-release
+      name: Check a release
+      function: agent-check-release
+      actionVerb: GET
+      description: Get the Release Receipt verdict for one Jira release ticket,
+        whether the Done gate would allow it, the receipt state and the linked
+        test reports. Read-only.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira key of the release ticket, for example RCPT-1.
+            Leave empty to use the work item being viewed.
+    - key: list-project-releases
+      name: List releases in a project
+      function: agent-list-releases
+      actionVerb: GET
+      description: List the release tickets in a Jira project grouped by fix
+        version, with the Release Receipt verdict and receipt state of each.
+        Read-only.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example RCPT. Leave empty to
+            use the project being viewed.
+  rovo:mcp:
+    - key: release-receipt-mcp
+      name: Release Receipt
+      tools:
+        - check-release
+        - list-project-releases
   function:
     - key: resolver
       handler: index.handler
     - key: validator
       handler: validator.run
+    - key: agent-check-release
+      handler: agent.checkRelease
+    - key: agent-list-releases
+      handler: agent.listReleases
 resources:
   - key: panel
     path: src/frontend/index.jsx

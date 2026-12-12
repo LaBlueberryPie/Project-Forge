@@ -193,11 +193,15 @@ export async function sealRelease(issueKey, accountId) {
   return { ok: true, presented: present({ ...loaded, receipt: fingerprint, history }) };
 }
 
-export async function loadRollup(projectKey) {
+/**
+ * The project page runs with the viewer present. A Rovo action runs without a
+ * user session, so it passes the asking user's accountId, as the gate does.
+ */
+export async function loadRollup(projectKey, { accountId = null } = {}) {
   if (!/^[A-Z][A-Z0-9]+$/.test(projectKey || '')) {
     return { projectKey: projectKey || '', groups: [], complete: false, error: "Can't verify. The project key was missing." };
   }
-  const catalog = await readCatalog();
+  const catalog = await readCatalog(accountId);
   if (!catalog.ok) {
     return { projectKey, groups: [], complete: false, error: "Can't verify. Jira fields could not be read." };
   }
@@ -207,7 +211,7 @@ export async function loadRollup(projectKey) {
   const response = await jira(route`/rest/api/3/search/jql`, {
     method: 'POST',
     body: JSON.stringify({ jql, maxResults: ROLLUP_LIMIT, fields }),
-  });
+  }, accountId);
   if (!response.ok) {
     return { projectKey, groups: [], complete: false, error: "Can't verify. Release tickets could not be searched." };
   }
@@ -216,7 +220,7 @@ export async function loadRollup(projectKey) {
   const complete = body.isLast !== false && !body.nextPageToken;
   // Releases are checked a few at a time. One at a time took 20 to 30 seconds for eight releases.
   // The link types are the same for every release, so they are read once.
-  const shared = { phrases: null };
+  const shared = { phrases: null, accountId };
   // The app's own view of every listed release's links is one bulk read, started now, instead of one read per release.
   shared.appLinks = readAppLinksBulk(issues.map((issue) => issue.key).filter(Boolean));
   const rows = await mapLimit(issues, ROLLUP_CONCURRENCY, (issue) => rollupRow(issue, fieldIndex, shared));
@@ -231,16 +235,16 @@ async function rollupRow(issue, fieldIndex, shared) {
     const draft = releaseInput({ issue, fieldIndex, reports: [] });
     // These reads do not depend on each other, so they run together: the hidden-link search
     // (change history and the app's own view), the stored receipt, and the reports the release itself shows.
-    const foundP = findHiddenLinks(issue, null, shared);
+    const foundP = findHiddenLinks(issue, shared.accountId, shared);
     const storedP = issue.id ? readStored(issue.id) : Promise.resolve({ receipt: null, history: [], storageError: false });
-    const reportReads = createReportReads(fieldIndex);
+    const reportReads = createReportReads(fieldIndex, shared.accountId);
     if (draft.isRelease) reportReads.start(planFromIssue(issue, fieldIndex, []).items);
     const found = await foundP;
     const planned = planFromIssue(issue, fieldIndex, found.refs);
     const responses = draft.isRelease ? await Promise.all(planned.items.map((ref) => reportReads.get(ref))) : [];
     const reports = reportsFromResponses(planned.items, responses, fieldIndex);
     const stored = await storedP;
-    const packageBinding = draft.isRelease ? await readPackageBinding(issue, null) : null;
+    const packageBinding = draft.isRelease ? await readPackageBinding(issue, shared.accountId) : null;
     const presented = present(releaseInput({
       issue,
       fieldIndex,
@@ -356,14 +360,14 @@ function evidenceLinkKeys(links) {
  * Report reads shared within one project-page request, so a report the release already shows is
  * read once even though the full plan (with hidden links) is built later.
  */
-function createReportReads(fieldIndex) {
+function createReportReads(fieldIndex, accountId = null) {
   const reads = new Map();
   const keyOf = (ref) => (ref.unresolved ? 'unresolved' : String(ref.key || ref.id || ''));
   const start = (refs) => {
     for (const ref of refs || []) {
       const key = keyOf(ref);
       if (!reads.has(key)) {
-        const reading = readReport(ref, fieldIndex);
+        const reading = readReport(ref, fieldIndex, accountId);
         // A read started early is awaited later; mark it handled so a failure in between is not an unhandled rejection.
         reading.catch(() => {});
         reads.set(key, reading);
