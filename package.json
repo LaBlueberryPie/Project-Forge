@@ -17,7 +17,8 @@
     "mutation": "node scripts/mutation/run.mjs",
     "ui-check": "node scripts/ui-check/run.mjs",
     "bundle-check": "node scripts/bundle-check/run.mjs",
-    "forge-lint": "node scripts/forge-lint/offline.cjs"
+    "forge-lint": "node scripts/forge-lint/offline.cjs",
+    "live-read": "node scripts/live-read/run.mjs"
   },
   "dependencies": {
     "@forge/api": "^7.0.0",

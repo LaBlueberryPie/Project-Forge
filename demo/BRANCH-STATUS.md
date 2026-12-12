@@ -287,3 +287,16 @@ Not verified on a real site: the agent has never run in Rovo, and the shape of t
 action `context` (where the account id sits) is taken from Atlassian's docs.
 
 Checks: `npm test` 234 pass; `npm run check` and `npm run forge-lint` pass.
+
+### Checked against the real test site (read-only)
+
+`npm run live-read` (`scripts/live-read/run.mjs`) runs the real backend and agent code on
+a developer machine against a real Jira site, forwarding only reads. On the test site,
+project RCPT: 8 release tickets, every headline type present (different build, tests
+failed, no report, no build id, reports disagree, Can't verify for two hidden reports,
+Verified). For each one the agent, the panel, the project page and the gate agreed.
+189 reads, 0 writes. The real `forge lint` (logged in) also reports no issues.
+
+This does not exercise Forge or Rovo: all reads are made as one account, and receipts
+sealed in the deployed app are not visible to it. The agent has still not run in Rovo;
+that needs a deploy, which needs an account with deploy rights on the app.
