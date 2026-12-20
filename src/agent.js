@@ -21,6 +21,11 @@ const PROJECT_KEY = /^[A-Z][A-Z0-9]+$/;
 export const GUIDANCE = 'Report the headline word for word. Say a release is verified or safe to ship only when readyToShip is true. '
   + 'Do not guess at evidence that is not listed here. To change the outcome, people fix the evidence in Jira and seal the receipt in the Release Receipt panel; this tool cannot do either.';
 
+function askingUser(context) {
+  const accountId = context?.principal?.accountId ?? context?.accountId;
+  return typeof accountId === 'string' && accountId ? accountId : null;
+}
+
 /**
  * One line per call in `forge logs`, so a run in Rovo can be confirmed. It
  * records what was asked and the verdict given: no account id, no evidence.
@@ -28,11 +33,6 @@ export const GUIDANCE = 'Report the headline word for word. Say a release is ver
 function note(action, subject, outcome, context) {
   const asker = askingUser(context) ? 'asker known' : `asker unknown (context has: ${Object.keys(context || {}).join(', ') || 'nothing'})`;
   console.log(`[release-receipt] agent ${action} ${subject || 'no key'} -> ${outcome}; ${asker}`);
-}
-
-function askingUser(context) {
-  const accountId = context?.principal?.accountId ?? context?.accountId;
-  return typeof accountId === 'string' && accountId ? accountId : null;
 }
 
 function keyFrom(candidates, pattern) {

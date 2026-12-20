@@ -44,7 +44,7 @@ refuses.
 a failing report attached. Release Receipt replays the change history as you,
 finds the link, and says Can't verify. Can't verify never turns green."
 
-## 2:30–3:25 The file that ships (only if package binding is on)
+## 2:30–3:25 The file that ships (CUT: package binding is off in the deployed build)
 
 Shot: the payments release with `rr-ship.zip` attached. Panel: Verified, with
 the package digest. Seal. Replace the attachment with `package-b`. **Check

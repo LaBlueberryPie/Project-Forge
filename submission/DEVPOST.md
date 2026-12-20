@@ -1,8 +1,10 @@
 # Release Receipt — Devpost text (draft for the upgraded entry)
 
-Use this only once the agent has been checked on a real site (see
-NEEDED-FROM-YOU.md). Remove the "Package binding" paragraphs if it is not live.
-`SUBMISSION.md` remains the text for the 2.15.0 fallback.
+The agent was run in Rovo on the test site on 20 Dec 2026 and gave the panel's
+verdict each time. Package binding is described under "What's next" because it is switched off in the
+deployed build. If the signed attestation is installed before the deadline, move it
+back up to "What it does". `SUBMISSION.md` is the
+older text for 2.15.0; it says "There is no AI", which is no longer true of this build.
 
 Category: Apps for Software Teams. Bonus categories: Best Agents, Best app with
 Atlassian MCP, Marketplace (if submitted).
@@ -33,11 +35,6 @@ on an approved ticket.
   of what changed.
 - **A workflow gate.** A validator blocks Done unless the release is verified
   and its receipt is intact. It reads Jira as the person making the transition.
-- **Package binding.** Attach the package. The app hashes it and verifies,
-  offline, a QA attestation signed by the GitHub Actions workflow that ran the
-  tests (Sigstore, pinned public root, pinned workflow identity). A different
-  file, a build-provenance attestation passed off as QA, a wrong signer or a
-  tampered bundle is refused. Jira will not move a file to Done that QA did not sign.
 - **A Rovo agent and an MCP server.** "Is this release verified?" "Why is Done
   blocked?" "Which releases are not ready?" The agent does not judge. Its two
   read-only actions call the same function as the panel and the gate, as the
@@ -51,8 +48,7 @@ on an approved ticket.
 Forge: `jira:issuePanel` and `jira:projectPage` (UI Kit), `jira:workflowValidator`,
 `rovo:agent`, two `action` modules, `rovo:mcp`, Forge KVS. Three scopes:
 `read:jira-work` (with impersonation, for the gate and the agent),
-`read:jira-user`, `storage:app`. No egress: signature verification runs inside
-the Forge function with `@sigstore/verify` and a bundled trusted root.
+`read:jira-user`, `storage:app`. No egress: the app makes no call outside Atlassian.
 
 One pure function decides the verdict. The panel, the gate, the project page
 and the agent all call it, so they cannot disagree. A test asserts that for
@@ -78,18 +74,20 @@ ship" exactly when the gate would allow Done.
   that hid a typed key: a pass-shaped bug. Fail closed has to live in the parser.
 - A validator has no user session. The first version blocked every transition
   on the site. It now impersonates the transitioning user only.
-- The bundler did not inline a `createRequire` call, so the signed-package code
-  loaded on the build machine and nowhere else. The bundle check now loads the
-  bundles in an empty directory in a fresh process.
-- Randomised testing found that a package attached after a package-less seal
-  left the receipt intact and the gate open. Fixed, with a regression test.
+- A bundle can load on the build machine and nowhere else. The bundle check now
+  loads the built bundles in an empty directory in a fresh process, and runs the
+  end-to-end scenarios against them.
 
 ## What's next
 
-Attestations for more than one package per release; reading the build id from
+**Package binding**, built and tested but switched off in this release: attach
+the package, and the app hashes it and verifies, offline, a QA attestation signed
+by the GitHub Actions workflow that ran the tests (Sigstore). A different file, a
+wrong signer or a tampered bundle is refused. It goes live once a real signed
+attestation is installed. Then: reading the build id from
 the deployment record instead of a typed field; a receipt export for auditors.
 
 ## Limits (say these; judges will find them)
 
 It does not run tests and does not stop a deploy made outside Jira. A build id
-is a typed value unless a package is attached. A person must seal the receipt.
+is a value someone typed. A person must seal the receipt.

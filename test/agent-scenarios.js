@@ -109,6 +109,24 @@ export const agentScenarios = [
         assert.ok(userCalls.length > 0);
         assert.ok(userCalls.every((call) => call.accountId === 'acc-7'), 'every user read is made as the person in the Forge context');
       });
+      // What each call writes to the Forge logs says what was asked and answered, never who asked.
+      await inWorld({}, async () => {
+        const lines = [];
+        const original = console.log;
+        console.log = (...parts) => lines.push(parts.join(' '));
+        try {
+          await app.agent.checkRelease({ issueKey: 'RCPT-1' }, { principal: { accountId: 'acc-secret-7' } });
+          await app.agent.listReleases({ projectKey: 'RCPT' }, { principal: { accountId: 'acc-secret-7' } });
+          await app.agent.checkRelease({ issueKey: 'RCPT-1' }, { somethingElse: 1 });
+        } finally {
+          console.log = original;
+        }
+        assert.deepEqual(lines, [
+          '[release-receipt] agent check-release RCPT-1 -> Verified; Done blocked; asker known',
+          '[release-receipt] agent list-project-releases RCPT -> 1 rows, complete true; asker known',
+          '[release-receipt] agent check-release RCPT-1 -> refused, asker unknown; asker unknown (context has: somethingElse)',
+        ]);
+      });
       // Nobody in the context: nothing is read at all.
       for (const context of [undefined, null, {}, { principal: {} }, { principal: { accountId: '' } }, { principal: { accountId: 7 } }]) {
         await inWorld({}, async (forge) => {
