@@ -1,77 +1,49 @@
-# What only you can do
+# What is left, and only you can do it
 
-Deadline: 22 Dec 2026, 12:00 PT. Aim to finish step 6 by 18 Dec. Nothing can be
-changed after the deadline. Until step 4 passes, production stays on 2.15.0
-(tag `fallback-2.15.0`); that is the fallback entry.
+Deadline: 22 Dec 2026, 12:00 PT. Nothing can be changed after it.
 
-Steps 1 to 3 can be done in one sitting. Each says what to send back.
+Production runs the agent build (branch `rovo-agent`) since 20 Dec. Package
+binding is switched off. Rollback to 2.15.0:
+`git checkout fallback-2.15.0 && forge deploy -e production`.
 
-## 1. A public GitHub repository (for the signed package)
+## 1. Look at production in a browser (10 minutes)
 
-The signing step needs a public repository: GitHub signs with the public
-Sigstore service only for public repositories, and the app trusts only that
-service. `LaBlueberryPie/Project-Forge` is private.
+On staticsignaltest.atlassian.net:
 
-- Create a public repository (any name), or make Project-Forge public.
-- Follow `demo/github/JONATHON-ONE-PUSH.md`. It is one push and one workflow run.
-- Send back: the repository name (`OWNER/REPO`) and the two files the workflow
-  produces. `node demo/github/install-attestation.mjs <dir> OWNER/REPO` then
-  switches package binding on, and refuses if the signature does not check out.
+- Open RCPT-7, RCPT-8 and RCPT-17. The Release Receipt panel shows the headline.
+  (While the development build is also installed there are two panels. Remove the
+  development one before recording: `forge uninstall -e development`, or from
+  Jira's Manage apps.)
+- Open the Release Receipt project page.
+- In Rovo chat, pick the Release Receipt agent and ask "Is this release verified?"
+  on RCPT-7. This is the production agent; it was only run from development so far.
+- On staticsignaljudge.atlassian.net, open one release ticket and check the panel.
 
-If this is not done, the entry ships without package binding. Everything else
-still works; the video script has a cut for that case.
+If anything looks wrong, roll back with the command above and submit 2.15.0.
 
-## 2. Deploy to a development environment and check the agent
+## 2. Record the video
 
-The Rovo agent, its two actions and the MCP server are tested against a fake
-Jira only. They have never run in Rovo.
+`submission/VIDEO-SCRIPT.md`. Under five minutes, public on YouTube. The package
+segment is cut. Run `node scripts/demo-reset.mjs` before each take.
 
-    forge login
-    forge lint
-    forge deploy -e development
-    forge install --upgrade -e development   # the manifest has new modules
+## 3. Devpost
 
-Then, on the test site:
+Paste `submission/DEVPOST.md`. Category: Apps for Software Teams. Add the install
+link (from `SUBMISSION.md`) and the video link. Tick the bonus categories: Best
+Agents, and Best app with Atlassian MCP. Tick Marketplace only if you do step 4.
 
-- Open a release ticket, open Rovo chat, pick the **Release Receipt** agent, ask
-  "Is this release verified?". Ask the same on the wrong-build, the hidden-report
-  and a sealed release. Its headline must match the panel each time.
-- Ask "Which releases in this project are not ready to ship?".
-- Send back: what it answered for each, and anything in `forge logs`. If Rovo is
-  not enabled on the site, say so; the agent cannot be demonstrated without it.
+## 4. Marketplace (optional, $1,500 bonus category)
 
-Things I could not check from here and you may see:
+Submit the app for listing. A submitted listing is enough; keep the review ticket
+link for the Devpost form.
 
-- Whether Forge passes the asking user's account id to an action as
-  `context.principal.accountId` (the code also accepts `context.accountId`).
-  If the agent always answers "was not told who is asking", send me the log line.
-- Whether `forge deploy` asks for an extra scope for the Rovo modules.
+## 5. Afterwards
 
-## 3. Confirm the install link
+Revoke the API token you gave this session and delete the two network secrets
+(`api.atlassian.com`, `staticsignaltest.atlassian.net`) from the cloud environment.
 
-Install from the link in `SUBMISSION.md` on a site you do not administer the app
-on, and confirm the panel renders. The link must be "Sharing with anyone".
+## Not done
 
-## 4. Production
-
-When 2 passes: `forge deploy -e production`, upgrade the install, run
-`node scripts/demo-reset.mjs`, and walk the video script once without recording.
-
-## 5. Record the video
-
-`submission/VIDEO-SCRIPT.md`. Under five minutes, public on YouTube. Send the link.
-
-## 6. Devpost and Marketplace
-
-- Devpost: paste `submission/DEVPOST.md`, category Apps for Software Teams, add
-  the install link and the video link. Tick the bonus categories: Best Agents,
-  Best app with Atlassian MCP, and Marketplace if you do the next line.
-- Marketplace bonus: submit the app for listing. A submitted listing is enough;
-  keep the review ticket link for the Devpost form.
-
-## Decisions I made that you can overrule
-
-- The agent is read-only. It cannot seal a receipt. Sealing is a person's
-  signature, and an agent that can sign for you defeats the point.
-- The agent needs no new permission scope and makes no call outside Atlassian.
-- Commits are authored as `LaBlueberryPie <LaBlueberryPie@users.noreply.github.com>`.
+- Package binding is not live. It needs a public GitHub repository and one
+  workflow run (`demo/github/JONATHON-ONE-PUSH.md`).
+- The MCP server is deployed but has not been called from an outside client.

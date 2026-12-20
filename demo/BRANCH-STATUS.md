@@ -315,3 +315,21 @@ Each call had the asking user's account id in the Forge context ("asker known"),
 reads were made as that person. These match the panel and the read-only run above.
 Production is still 2.15.0. Not yet checked: the wording of the agent's replies against
 the panel (seen only by the person in the chat), and the MCP server from an outside client.
+
+### Production (20 Dec 2026, 20:13 UTC)
+
+Production now runs branch `rovo-agent` at `0a1a71c` (was 2.15.0). Package binding is off.
+No scope changed, so both installs (test site and judge site) show Up-to-date with no
+re-approval.
+
+Checked on production straight after the deploy, through Jira's REST API as a site
+user: a move to Done was refused for all 8 release tickets in RCPT, each with the
+right message (different build, hidden report ×2, no report, tests failed, no build id,
+reports disagree, verified but not sealed). No ticket changed status. The same three
+tickets tried just before the deploy gave the same messages.
+
+Not checked on production: the panel and project page in a browser, and the agent in
+Rovo (it was run in Rovo from the development environment, same code apart from a log
+line test and text files).
+
+Rollback: `git checkout fallback-2.15.0 && forge deploy -e production`.
