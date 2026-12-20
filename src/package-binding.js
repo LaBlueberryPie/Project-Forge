@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { HEADLINES, shortDigest } from './model.js';
 import {
   ATTESTATION_ATTACHMENT_NAMES,
   MAX_PACKAGE_BYTES,
@@ -10,6 +9,9 @@ import {
 } from './trust/policy.js';
 import DEMO_QA_ATTESTATION from './trust/demo-qa.js';
 import TRUSTED_ROOT from './trust/trusted-root.js';
+// The verdict mapping has no package dependencies, so code that only needs the
+// verdict (the panel, the gate, the demo seed) does not load Sigstore.
+export { packageBindingVerdict, packageDigestFromResult } from './package-verdict.js';
 import { Verifier, toSignedEntity, toTrustMaterial } from '@sigstore/verify';
 import { bundleFromJSON } from '@sigstore/bundle';
 import { TrustedRoot } from '@sigstore/protobuf-specs';
@@ -27,7 +29,6 @@ const IN_TOTO_STATEMENT_TYPES = ['https://in-toto.io/Statement/v1', 'https://in-
 export const PACKAGE_UNREADABLE = 'The package attachment could not be read, so the bytes about to ship cannot be verified.';
 const PACKAGE_EMPTY = 'The package attachment is empty, so the bytes about to ship cannot be verified.';
 const PACKAGE_TOO_LARGE = `The package attachment is larger than the ${MAX_PACKAGE_BYTES} byte limit, so it cannot be verified in this app.`;
-const PACKAGE_UNCHECKED = 'The package about to ship could not be checked against signed QA evidence.';
 
 /** A failed check: { ok: false, code, detail, ...extra }. */
 function failed(code, detail, extra = {}) {
@@ -158,10 +159,6 @@ export function assessDownloadedPackageSize(bytes, metaSize = null) {
  * Digest of the attached package bytes, whether or not the attestation matched.
  * Used when comparing a sealed receipt to the package on the ticket now.
  */
-export function packageDigestFromResult(result) {
-  if (!result) return null;
-  return result.digest || result.packageDigest || null;
-}
 
 /**
  * Verify that a Sigstore bundle is a GitHub-signed QA (test-result) attestation
@@ -318,35 +315,6 @@ export function extractStatement(bundle) {
  * Map a package-binding result onto the live verdict fields used by present().
  * Called only when a package attachment was present on the release.
  */
-export function packageBindingVerdict(result) {
-  const cantVerify = (detail) => ({
-    code: 'cant_verify_package',
-    headline: HEADLINES.cantVerify,
-    detail: detail || PACKAGE_UNCHECKED,
-    tone: 'warning',
-  });
-  // Exactly true: a truthy value that is not the boolean is not a verified result.
-  if (result?.ok === true) {
-    const digest = typeof result.digest === 'string' ? result.digest.trim() : '';
-    // A bound result without a digest cannot be shown or sealed safely.
-    if (!digest) return cantVerify();
-    return {
-      code: 'package_bound',
-      headline: null, // does not override a verified build-id verdict
-      detail: `Package bytes match the signed QA attestation (${shortDigest(digest)}).`,
-      tone: 'success',
-    };
-  }
-  if (result?.code === 'digest_mismatch') {
-    return {
-      code: 'package_mismatch',
-      headline: HEADLINES.packageMismatch,
-      detail: result.detail,
-      tone: 'danger',
-    };
-  }
-  return cantVerify(result?.detail);
-}
 
 /**
  * Shared transport checks for an attachment download: redirects, HTTP errors,

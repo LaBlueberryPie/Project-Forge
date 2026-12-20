@@ -1,10 +1,12 @@
 # Release Receipt — Devpost text (draft for the upgraded entry)
 
-The agent was run in Rovo on the test site on 20 Dec 2026 and gave the panel's
-verdict each time. Package binding is described under "What's next" because it is switched off in the
-deployed build. If the signed attestation is installed before the deadline, move it
-back up to "What it does". `SUBMISSION.md` is the
-older text for 2.15.0; it says "There is no AI", which is no longer true of this build.
+Production runs this build since 20 Dec 2026. Checked on production that day:
+the panel, the project page and the Rovo agent on the test site, a panel on the
+judge site, and a Done attempt on all eight demo releases (each refused with the
+right message). Package binding is under "What's next" because it is switched off.
+If a signed attestation is installed before the deadline, move it back up to
+"What it does". The judge setup is `JUDGE-SETUP.md`. `SUBMISSION.md` is the older
+2.15.0 text; it says "There is no AI", which is no longer true.
 
 Category: Apps for Software Teams. Bonus categories: Best Agents, Best app with
 Atlassian MCP, Marketplace (if submitted).
@@ -39,7 +41,8 @@ on an approved ticket.
   blocked?" "Which releases are not ready?" The agent does not judge. Its two
   read-only actions call the same function as the panel and the gate, as the
   person asking, and it repeats the verdict. The same actions are exposed
-  through `rovo:mcp`, so any agent a team builds gets the same answer.
+  through `rovo:mcp`, so any agent a team builds gets the same answer, and an
+  open skill file tells third-party agents how to read it.
 - **A project page** groups releases by fix version and calls a version settled
   only when every release is verified and sealed.
 
@@ -57,7 +60,7 @@ ship" exactly when the gate would allow Done.
 
 ## What makes it different
 
-- **It fails closed, and that is tested, not asserted.** 234 tests, including
+- **It fails closed, and that is tested, not asserted.** 245 tests, including
   end-to-end scenarios run against the built bundles that would be deployed,
   randomised tests (5 million cases in a soak), and mutation testing: the code
   is broken one token at a time to check a test notices (85–98% per file on the
@@ -67,6 +70,27 @@ ship" exactly when the gate would allow Done.
   input. It cannot seal, edit or transition anything.
 - **It uses Jira's permission model as the security model.** Every read is made
   as the person, so the app cannot be used to see a report they cannot open.
+
+## Bonus prizes
+
+**Best Agents (Rovo).** The Release Receipt agent answers the three questions a
+release manager asks on ship day: is this release verified, why is Done blocked,
+and which releases are not ready. It is built so it cannot overstate: its two
+`action` modules return the verdict computed by the same function as the panel
+and the gate, read Jira as the person asking (never as the app), and carry a
+`readyToShip` flag that is true exactly when the gate would allow Done. A test
+asserts that for every state. The agent is read-only. Sealing a receipt stays a
+person's click, because a receipt is a signature.
+
+**Best app with Atlassian MCP.** The same two actions are the tools of a
+`rovo:mcp` server (`check-release`, `list-project-releases`), so a custom agent in
+Rovo Studio or any MCP client, once an admin turns the tools on, gets the panel's
+verdict with the asker's own permissions. A hidden report stays hidden and reads
+Can't verify. The repository ships an open skill file,
+`skills/release-receipt/SKILL.md` (MIT), that third-party agents can load. It
+gives the connection details, the output fields, a reply for each verdict, and
+rules such as "say ready only when `readyToShip` is true" and "Can't verify is
+not a pass". A test keeps it in step with the manifest and the agent's output.
 
 ## Challenges
 

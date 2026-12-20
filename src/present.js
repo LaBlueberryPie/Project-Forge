@@ -2,7 +2,7 @@ import { HEADLINES, displayText, formatStamp, normalizeBuild, shortDigest } from
 import { classifyReport, decideLive } from './verdict.js';
 import { compareReceipt, isWellFormedReceipt, sealedPackageDigest } from './receipt.js';
 import { agree, joinNames } from './grammar.js';
-import { packageBindingVerdict, packageDigestFromResult } from './package-binding.js';
+import { packageBindingVerdict, packageDigestFromResult } from './package-verdict.js';
 
 /**
  * Turn a release, the reports the current user could (or could not) read, and

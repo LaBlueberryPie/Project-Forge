@@ -56,9 +56,16 @@ give a different answer. Jira is read as the person asking, whose account id com
 Forge context, never from the model's input. `readyToShip` is true only when the gate would
 allow Done. The agent cannot seal a receipt or change anything. It needs no extra scope.
 
+**Outside MCP clients** connect to `https://mcp.atlassian.com/forge/4bf32fe9-8a7d-48a2-990c-f607635a080b`
+after a site or org admin turns the tools on (admin.atlassian.com → Apps → Sites → the site →
+Connected apps → Release Receipt). `skills/release-receipt/SKILL.md` is an open skill file for
+third-party agents: how to connect, what each field means, and what to say for each verdict.
+`test/skill-file.test.js` keeps it in step with the manifest and `src/agent.js`.
+
 Tested against a fake Jira (`test/agent-scenarios.js`, on the source and on the built bundle).
-Run in Rovo on the test site from the development environment on 20 Dec 2026: all four calls
-gave the panel's verdict (see `demo/BRANCH-STATUS.md`).
+Run in Rovo on the test site, from development and then from production, on 20 Dec 2026: every
+call gave the panel's verdict (see `demo/BRANCH-STATUS.md`). Not yet called from an outside MCP
+client.
 
 ## Limitations
 

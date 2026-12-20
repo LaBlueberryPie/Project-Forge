@@ -333,3 +333,30 @@ Rovo (it was run in Rovo from the development environment, same code apart from 
 line test and text files).
 
 Rollback: `git checkout fallback-2.15.0 && forge deploy -e production`.
+
+### Production checked in the browser (20 Dec 2026, about 20:35 UTC)
+
+Done by hand on production after the deploy; `forge logs -e production` shows the agent calls.
+The development install was removed from the test site first, so each ticket has one panel.
+
+- Test site panels: RCPT-7 Not verified: tests ran on a different build (a91f vs RCPT-1 on
+  7b42); RCPT-8 Can't verify (RCPH-1); RCPT-17 Verified, unsealed, Seal receipt shown. Done
+  blocked on all three.
+- Rovo agent on production: the same three verdicts, and "which releases are not ready"
+  returned all eight (RCPT-17 included, as it is unsealed). Logs: check-release RCPT-7, RCPT-8,
+  RCPT-17 and list-project-releases RCPT (8 rows, complete), all with the asker known.
+- Project page: the eight verdicts grouped by fix version, matching Rovo.
+- Judge site: the checkout release is RCPT-9 there; one production panel, Not verified: tests
+  ran on a different build.
+
+Nothing was sealed, edited or moved on either site.
+
+### Seed runs without npm install again (20 Dec 2026)
+
+From a clean copy without `node_modules`, `node scripts/seed.mjs` failed on this branch with
+`Cannot find package '@sigstore/verify'`: `present.js` imported the verdict mapping from
+`package-binding.js`, which loads Sigstore. The judge setup says there is no npm install. The
+mapping is now in `src/package-verdict.js` (no package imports), and
+`test/judge-scripts-no-install.test.js` walks every import reachable from the seed, reset and
+prove-hidden scripts and fails on any package. Production was not redeployed for this: the
+bundle's behaviour is unchanged, and only scripts run from the repository were affected.

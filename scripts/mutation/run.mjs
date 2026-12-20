@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEFAULT_FILES = [
-  'src/package-binding.js', 'src/present.js', 'src/receipt.js', 'src/trust/policy.js', 'src/load.js',
+  'src/package-binding.js', 'src/package-verdict.js', 'src/present.js', 'src/receipt.js', 'src/trust/policy.js', 'src/load.js',
   'src/verdict.js', 'src/evidence.js', 'src/history.js', 'src/assemble.js', 'src/model.js',
   'src/rollup.js', 'src/grammar.js', 'src/validator.js', 'src/index.js', 'src/agent.js',
 ];
