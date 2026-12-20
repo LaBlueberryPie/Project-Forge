@@ -300,3 +300,18 @@ Verified). For each one the agent, the panel, the project page and the gate agre
 This does not exercise Forge or Rovo: all reads are made as one account, and receipts
 sealed in the deployed app are not visible to it. The agent has still not run in Rovo;
 that needs a deploy, which needs an account with deploy rights on the app.
+
+### Run in Rovo on the test site (20 Dec 2026)
+
+Deployed to the development environment and installed on staticsignaltest.atlassian.net.
+Asked in Rovo chat, recorded in `forge logs -e development`:
+
+- RCPT-7: `check-release` -> Not verified: tests ran on a different build; Done blocked
+- RCPT-8: `check-release` -> Can't verify; Done blocked
+- RCPT-17: `check-release` -> Verified; Done blocked (not sealed in development)
+- RCPT: `list-project-releases` -> 8 rows, complete
+
+Each call had the asking user's account id in the Forge context ("asker known"), so the
+reads were made as that person. These match the panel and the read-only run above.
+Production is still 2.15.0. Not yet checked: the wording of the agent's replies against
+the panel (seen only by the person in the chat), and the MCP server from an outside client.

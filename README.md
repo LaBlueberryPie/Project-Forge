@@ -57,7 +57,8 @@ Forge context, never from the model's input. `readyToShip` is true only when the
 allow Done. The agent cannot seal a receipt or change anything. It needs no extra scope.
 
 Tested against a fake Jira (`test/agent-scenarios.js`, on the source and on the built bundle).
-Not yet run in Rovo: see `submission/NEEDED-FROM-YOU.md`.
+Run in Rovo on the test site from the development environment on 20 Dec 2026: all four calls
+gave the panel's verdict (see `demo/BRANCH-STATUS.md`).
 
 ## Limitations
 
