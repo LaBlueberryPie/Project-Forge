@@ -1,5 +1,7 @@
 # Demo script
 
+> **Superseded.** This file describes version 2.15.0, before the Rovo agent and MCP tools were added, and it is the script for an earlier, longer cut. The current submission is in [`submission/`](submission/); the recorded video is described in [`DEMO-v3.md`](submission/DEMO-v3.md).
+
 This release was approved. Then someone changed the test evidence. Release Receipt catches that change and blocks the Jira transition.
 
 Four minutes and thirty seconds. Record the Jira issues, not slides. Before every take, run `node scripts/demo-reset.mjs` (see the README). It puts the fictional site back in its starting state and prints the ticket URLs.

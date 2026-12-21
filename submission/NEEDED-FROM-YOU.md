@@ -48,8 +48,9 @@ MCP. Paste the files as in the table above.
   the tools. Add `https://mcp.atlassian.com/forge/4bf32fe9-8a7d-48a2-990c-f607635a080b`
   as a remote MCP server in any MCP client, sign in, and ask "Is RCPT-7 safe to
   ship?". Not tried yet.
-- **Marketplace ($1,500 bonus category).** Submitting for listing is enough; add
-  the review ticket link to Devpost and tick that bonus.
+- **Do not submit to Marketplace before judging ends (3 Feb 2027).** Atlassian
+  turns off the installation link of an app submitted for listing, and judges
+  install through that link. Skip the Marketplace bonus; list it afterwards.
 - **Reset the test site.** It is stopped partway through the last take (RCPT-15
   is Failed). `node scripts/demo-reset.mjs` puts it back. Judges don't use it.
 

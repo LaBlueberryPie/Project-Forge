@@ -2,7 +2,9 @@
 
 Release Receipt is a Jira Cloud app for release tickets. Jira can record that someone approved a release. It does not prove that a linked test report covers the build that is about to ship. This app reads the ticket and its test reports as the person looking at them, and gives a verdict.
 
-It is built by Static Signal Ltd (UK) for Codegeist 2026, Apps for Software Teams. Version 1 uses only Jira and Forge. There is no AI, no external CI, and no call off the Atlassian platform.
+It is built by Static Signal Ltd (UK) for Codegeist 2026, Apps for Software Teams. Besides the issue panel there is a sealed receipt in Forge storage, a workflow gate on Done, a project page, and a Rovo agent whose two read-only actions are also served to other agents through Atlassian MCP. It uses only Jira and Forge: no external CI, and no call off the Atlassian platform.
+
+> **Codegeist judges:** testing instructions are in [`submission/JUDGE-SETUP.md`](submission/JUDGE-SETUP.md) (about fifteen minutes, no Forge CLI). The description and install link are in [`submission/DEVPOST.md`](submission/DEVPOST.md), the video guide in [`submission/DEMO-v3.md`](submission/DEMO-v3.md), and the open skill file for third-party agents in [`skills/release-receipt/SKILL.md`](skills/release-receipt/SKILL.md). `main` is the code running in production.
 
 ## What the panel does
 
@@ -115,9 +117,9 @@ There is no `write:jira-work` and no `permissions.external.fetch`. The app does 
 
 Category: **Apps for Software Teams**.
 
-The official rules (read 9 December 2026 from [codegeist2026.devpost.com/rules](https://codegeist2026.devpost.com/rules)) do not have a separate “Runs on Atlassian” prize. The bonus prizes are Best Agents (Rovo), Best app with Atlassian MCP, Best apps with Teamwork Graph, and Best Marketplace published app. This app does not enter those. It has no Rovo agent, no MCP tools, and no Teamwork Graph calls, because v1 has no AI and does not read or write anything outside Jira and Forge storage. Marketplace listing is a step for the machine that holds the Forge credentials, after `forge deploy` to production: [start sharing your app](https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app).
+The official rules (read 9 December 2026 from [codegeist2026.devpost.com/rules](https://codegeist2026.devpost.com/rules)) do not have a separate “Runs on Atlassian” prize. The bonus prizes are Best Agents (Rovo), Best app with Atlassian MCP, Best apps with Teamwork Graph, and Best Marketplace published app. This app enters **Best Agents (Rovo)** and **Best app with Atlassian MCP** (see `submission/DEVPOST.md`). It does not enter Teamwork Graph. It does not enter Best Marketplace published app either: an app submitted for Marketplace listing can no longer be shared through an installation link ([Distribute your apps](https://developer.atlassian.com/platform/forge/distribute-your-apps/#list-your-app-on-the-atlassian-marketplace), checked 21 December 2026), and judges install through that link. List it after judging.
 
-What the rules do require, and what this app does: it is a Forge app, it installs into Jira, and the judges can run it from an installation link. The video script is `DEMO.md` and is under five minutes. The rules also require a public YouTube video under five minutes, an installation link, and instructions for every configuration step in a judge’s environment (the judge setup in `SUBMISSION.md`).
+What the rules do require, and what this app does: it is a Forge app, it installs into Jira, and the judges can run it from an installation link. The video is the 2:39 cut described in `submission/DEMO-v3.md`. The rules also require a public YouTube video under five minutes, an installation link, and instructions for every configuration step in a judge’s environment (`submission/JUDGE-SETUP.md`).
 
 ### Distribution (what has to be switched on)
 
@@ -126,7 +128,7 @@ Source: [Distribute your apps](https://developer.atlassian.com/platform/forge/di
 - Distribution status must be **Sharing** (not “Not sharing”). With “Not sharing” only app contributors can install. “Sharing within organization” only works for admins in the app owner’s organization, so a judge on an unrelated site needs plain **Sharing**.
 - Deploy to the **production** environment first, then in the developer console open the app, **Distribution**, **Edit**, choose **Sharing**, choose **Jira** as the Atlassian app, save, and copy the installation link.
 - The installing person must be an admin of the target site.
-- The app must have no Marketplace license in its manifest and must not have been submitted to Marketplace, or the link is not available.
+- The app must have no Marketplace license in its manifest and must not have been submitted to Marketplace, or the link is not available. **Do not submit it for listing before judging ends (3 February 2027).**
 - The gate uses offline user impersonation (`allowImpersonation: true` on `read:jira-work`). Forge only lets an app impersonate users who have access to the app. Under “Not sharing” that is contributors only, so a judge who is not a contributor would hit the gate’s fail-closed path. Under **Sharing**, users on the site where an admin installed the app are in scope. The panel itself uses online `asUser()` and does not depend on this.
 - The scopes (`read:jira-work`, `read:jira-user`, `storage:app`) are shown to the installing admin. Do not add scopes after judges have installed, because an admin must approve them again.
 - Generating a new installation link disables the old one. Do not do that after submitting.
