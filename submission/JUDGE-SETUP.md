@@ -24,7 +24,7 @@ your machine, to create fictional demo tickets.
 ## 3. Get the code and seed the demo
 
 ```bash
-git clone REPO_URL release-receipt
+git clone https://github.com/LaBlueberryPie/Project-Forge.git release-receipt
 cd release-receipt
 export JIRA_BASE_URL=https://your-site.atlassian.net
 export JIRA_EMAIL=you@example.com

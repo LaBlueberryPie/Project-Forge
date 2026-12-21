@@ -1,6 +1,6 @@
 # package-binding branch status
 
-Frozen fallback: tag `fallback-2.15.0` (= 2.15.0 / `9f3dd4e` on `main`).
+Frozen fallback: 2.15.0 at `9f3dd4e`, as tag `fallback-2.15.0` in the zip and branch `release/2.15.0` on GitHub. Since 21 Dec 2026 `main` follows production (`rovo-agent`).
 
 ## What this branch adds
 
@@ -332,7 +332,7 @@ Not checked on production: the panel and project page in a browser, and the agen
 Rovo (it was run in Rovo from the development environment, same code apart from a log
 line test and text files).
 
-Rollback: `git checkout fallback-2.15.0 && forge deploy -e production`.
+Rollback: `git checkout release/2.15.0 && forge deploy -e production`.
 
 ### Production checked in the browser (20 Dec 2026, about 20:35 UTC)
 

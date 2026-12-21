@@ -4,7 +4,7 @@ Deadline: 22 Dec 2026, 12:00 PT. Nothing can be changed after it.
 
 Done: production runs this build (branch `rovo-agent`) since 21 Dec, 01:43 IST,
 checked in the browser on the test and judge sites. The video is recorded (v3,
-2:39). Rollback to 2.15.0: `git checkout fallback-2.15.0 && forge deploy -e production`.
+2:39). Rollback to 2.15.0: `git checkout release/2.15.0 && forge deploy -e production`.
 
 ## The submission files
 
@@ -20,12 +20,14 @@ They replace Grok's `DEVPOST-SUBMISSION.md` and `SUBMISSION-v2.md`, and the olde
 
 ## 1. Make the code reachable for judges (blocks the testing instructions)
 
-`JUDGE-SETUP.md` step 3 has judges `git clone` the repository to create the demo
-tickets. Project-Forge is private, so today they can't. Make it public, then
-replace `REPO_URL` in `JUDGE-SETUP.md` and `DEVPOST.md` with the clone URL. The
-repository has no emails, tokens or passwords; it names the two test sites, and
-older commits are authored "Grok-Bot". Judges should get the `rovo-agent` code:
-either move `main` up to it, or write `git clone -b rovo-agent REPO_URL`.
+`JUDGE-SETUP.md` step 3 has judges clone https://github.com/LaBlueberryPie/Project-Forge
+to create the demo tickets. It is private, so today they can't: make it public
+(GitHub → the repository → Settings → General → Danger Zone → Change visibility).
+It has no emails, tokens or passwords; it names the two test sites, and older
+commits are authored "Grok-Bot".
+
+`main` is the production code (the same commits as `rovo-agent`), so a plain
+clone gives judges what is deployed. 2.15.0 is kept as branch `release/2.15.0`.
 
 Then run the seed once from a fresh clone against the judge site (safe to run
 again) to see exactly what a judge sees.
