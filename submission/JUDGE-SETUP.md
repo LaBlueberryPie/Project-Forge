@@ -1,15 +1,12 @@
 # Release Receipt: judge setup
 
-Paste this into the Devpost testing instructions. It replaces the judge setup in
-the older `SUBMISSION.md` (2.15.0), which has no agent.
-
 About fifteen minutes on a brand-new Jira Cloud site. Nothing here needs the
 Forge CLI.
 
 **You need:** a Jira Cloud site where you are a site admin, Node.js 22 or newer,
-and `git`. Rovo must be on for the site to try the agent (steps 6 and 7). The
-seed was run end to end on a second, fresh site (paid plan). It has not been
-tried on the Free plan.
+and `git`. Steps 6 and 7 need a Jira plan that includes Rovo; the panel, project
+page and gate work without it. The seed was run end to end on a second, fresh
+site (paid plan). It has not been tried on the Free plan.
 
 ## 1. Install the app
 
@@ -84,6 +81,20 @@ releases by fix version with the same verdicts.
 `node scripts/demo-reset.mjs` (same three variables) puts the demo back to the
 start. It deletes nothing.
 
+We ran this on a second site as a normal Jira user who is not an app
+contributor: that user sealed a receipt and Done was allowed; after a comment on
+the report, the panel said **Receipt broken** and Done was refused.
+
+**More to try:**
+
+- `node scripts/prove-hidden.mjs` links a report from the locked project to the
+  shipping release and unlinks it, printing the gate's answer each time: blocked,
+  then back to "no receipt has been sealed", then blocked again.
+- On the checkout release, link the a91f report (`rr-id-report-a91f`) as
+  **Release evidence** and leave the 7b42 report linked: **Not verified: linked
+  reports disagree**. Unlink the 7b42 report: Verified, and Done refused until a
+  receipt is sealed.
+
 ## 6. Ask the Rovo agent
 
 Open Rovo chat, choose the **Release Receipt** agent, and ask, using your keys:
@@ -96,7 +107,11 @@ Open Rovo chat, choose the **Release Receipt** agent, and ask, using your keys:
 - **"Is <payments release key> ready to ship?"** Before you seal: Verified, but
   not ready, because no receipt is sealed. After step 5, the receipt is broken
   and it lists what changed.
-- **"Which releases in RCPT are not ready?"** The list matches the project page.
+- **"Which releases in this project are not ready to ship?"** The list matches
+  the project page, grouped by fix version.
+
+Rovo writes its own sentences and suggests its own follow-up questions, so the
+wording varies. The verdict and headline it reports come from the app.
 
 The agent's actions run the same code as the panel and the gate, read Jira as
 you, and are read-only. It cannot seal a receipt; that stays a person's click.

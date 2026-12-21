@@ -52,3 +52,21 @@ test('the result fields it names are the ones the agent returns', () => {
     assert.ok(skill.includes(`\`${field}\``) || skill.includes(`\`${field}:`), `skill names ${field}`);
   }
 });
+
+test('the submission text names the real tools, server and endpoint', () => {
+  const appId = manifest.app.id.split('/').pop();
+  const tools = manifest.modules['rovo:mcp'][0].tools;
+  for (const file of ['DEVPOST.md', 'JUDGE-SETUP.md']) {
+    const text = readFileSync(new URL(`../submission/${file}`, import.meta.url), 'utf8');
+    for (const key of tools) assert.ok(text.includes(`\`${key}\``), `${file} names ${key}`);
+    assert.ok(text.includes(`https://mcp.atlassian.com/forge/${appId}`), `${file} has the MCP address`);
+    assert.ok(!/there is no ai/i.test(text), `${file} still says there is no AI`);
+  }
+  const devpost = readFileSync(new URL('../submission/DEVPOST.md', import.meta.url), 'utf8');
+  assert.ok(devpost.includes(`console/install/${appId}`), 'DEVPOST.md has the install link');
+  const agent = manifest.modules['rovo:agent'][0];
+  for (const starter of agent.conversationStarters) {
+    const words = starter.replace(/\?$/, '');
+    assert.ok(devpost.includes(words), `DEVPOST.md quotes the starter "${starter}"`);
+  }
+});
