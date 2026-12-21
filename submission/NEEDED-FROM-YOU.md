@@ -32,9 +32,16 @@ clone gives judges what is deployed. 2.15.0 is kept as branch `release/2.15.0`.
 Then run the seed once from a fresh clone against the judge site (safe to run
 again) to see exactly what a judge sees.
 
-## 2. Upload the video
+## 2. Video settings on YouTube
 
-Public on YouTube, using `YOUTUBE-UPLOAD.md`. Put the URL in `DEVPOST.md`.
+The video is up at https://youtu.be/uQrJ-ZeQSTk (already in `DEVPOST.md`), with the
+description and chapters from `YOUTUBE-UPLOAD.md`. In YouTube Studio → Content → the
+video → Details, change two things:
+
+- **Visibility: Public.** It is Unlisted, and the rules ask for a video "made publicly
+  visible on YouTube". The link stays the same.
+- **Title:** "Release Receipt: Tamper-Evident Release Verification for Jira and Rovo |
+  Codegeist 2026". It is still "21 December 2026".
 
 ## 3. Submit on Devpost
 
